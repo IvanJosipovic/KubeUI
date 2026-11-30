@@ -1,6 +1,7 @@
 using System.Collections;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.LogicalTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using k8s.Models;
@@ -15,6 +16,8 @@ namespace KubeUI.Features.Clusters.Presentation;
 /// </summary>
 public sealed partial class NamespaceScopePicker : UserControl
 {
+    private readonly MultiComboBox _picker;
+
     /// <summary>Gets or sets the available <see cref="V1Namespace"/> items.</summary>
     [GeneratedDirectProperty]
     public partial IEnumerable? Namespaces { get; set; }
@@ -74,6 +77,7 @@ public sealed partial class NamespaceScopePicker : UserControl
         link.Bind(ToggleButton.IsCheckedProperty, CompiledBinding.Create<NamespaceScopePicker, bool>(x => x.IsSelectionLinked, source: this, mode: BindingMode.TwoWay));
         link.Bind(IsEnabledProperty, CompiledBinding.Create<NamespaceScopePicker, bool>(x => x.IsLinkEnabled, source: this));
 
+        _picker = picker;
         Content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -81,4 +85,28 @@ public sealed partial class NamespaceScopePicker : UserControl
         };
     }
 
+    /// <summary>
+    /// Unchecks item containers whose checked state no longer matches the caller-owned selection
+    /// before those containers reattach to the logical tree. Ursa unsubscribes from selection
+    /// changes on unload and re-adds a still-checked item when it reattaches, which otherwise
+    /// restores a filter that was cleared while a different tab was active. The caller-owned
+    /// selection list is never changed here.
+    /// </summary>
+    protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToLogicalTree(e);
+        if (_picker.Presenter?.Panel is not { } panel)
+            return;
+
+        foreach (var control in panel.Children)
+        {
+            if (control is MultiComboBoxItem item
+                && item.IsSelected
+                && item.DataContext is not null
+                && (SelectedNamespaces is null || !SelectedNamespaces.Contains(item.DataContext)))
+            {
+                item.IsSelected = false;
+            }
+        }
+    }
 }
