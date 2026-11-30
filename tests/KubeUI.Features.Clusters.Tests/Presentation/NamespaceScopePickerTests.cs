@@ -244,6 +244,38 @@ public sealed class NamespaceScopePickerTests
         }
     }
 
+    [AvaloniaFact]
+    public void Reattachment_does_not_restore_selection_cleared_while_detached()
+    {
+        var first = Namespace("team-a");
+        var second = Namespace("team-b");
+        var source = new ObservableCollection<V1Namespace> { first, second };
+        var selected = new ObservableCollection<V1Namespace>();
+        var control = new NamespaceScopePicker { Namespaces = source, SelectedNamespaces = selected };
+        using var window = Application.Current.CreateTestWindow(content: control);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var picker = Picker(control);
+        picker.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        ((MultiComboBoxItem)picker.ContainerFromItem(first)!).IsSelected = true;
+        selected.ShouldBe(new[] { first });
+
+        window.Content = null;
+        Dispatcher.UIThread.RunJobs();
+        selected.Clear();
+
+        window.Content = control;
+        Dispatcher.UIThread.RunJobs();
+
+        selected.ShouldBeEmpty();
+        picker.IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+        picker.SelectedItems.ShouldBeSameAs(selected);
+        selected.ShouldBeEmpty();
+    }
+
     private static MultiComboBox Picker(NamespaceScopePicker control)
         => control.GetVisualDescendants().OfType<MultiComboBox>().Single();
 
