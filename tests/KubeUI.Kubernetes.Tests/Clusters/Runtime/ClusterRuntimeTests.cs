@@ -3,15 +3,58 @@ namespace KubeUI.Kubernetes.Tests.Clusters.Runtime;
 using System.Reactive.Linq;
 using System.Reactive.Threading.Tasks;
 using DynamicData;
+using KubernetesClient.Informer.Client;
+using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 using V1Namespace = k8s.Models.V1Namespace;
 using V1ObjectMeta = k8s.Models.V1ObjectMeta;
 using V1Pod = k8s.Models.V1Pod;
 using V1Service = k8s.Models.V1Service;
+using V1ServiceAccount = k8s.Models.V1ServiceAccount;
 
 [Trait("Category", "Kind")]
 public sealed class ClusterRuntimeTests : ClusterRuntimeAssertions
 {
+    [Fact]
+    public async Task FailedConnectionDisposesClientAndClearsPartialState()
+    {
+        var config = new TestClusterConfig { ThrowOnConnect = true };
+        await using var clusterScope = await new TestClusterGenerator().CreateAsync(
+            config,
+            TestContext.Current.CancellationToken);
+        var cluster = clusterScope.Cluster;
+
+        await cluster.Connect();
+
+        cluster.Client.ShouldBeNull();
+        cluster.Connected.ShouldBeFalse();
+        cluster.Status.ShouldBe(ClusterStatus.Errored);
+        cluster.LastError.ShouldNotBeNullOrEmpty();
+        cluster.Objects.ShouldBeEmpty();
+        cluster.ActiveResourceInformerTaskCount.ShouldBe(0);
+
+        config.ThrowOnConnect = false;
+        await cluster.Connect();
+
+        cluster.Client.ShouldNotBeNull();
+        cluster.Connected.ShouldBeTrue();
+        cluster.LastError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task EnsureOpenApiSchemasAsync_reports_false_without_a_kubernetes_client()
+    {
+        var config = new TestClusterConfig { ThrowOnConnect = true };
+        await using var scope = await new TestClusterGenerator().CreateAsync(
+            config,
+            TestContext.Current.CancellationToken);
+
+        await scope.Cluster.Connect();
+
+        scope.Cluster.Client.ShouldBeNull();
+        (await scope.Cluster.EnsureOpenApiSchemasAsync()).ShouldBeFalse();
+    }
+
     [Fact]
     public async Task DisconnectStopsAllResourceInformerTasks()
     {
@@ -19,10 +62,85 @@ public sealed class ClusterRuntimeTests : ClusterRuntimeAssertions
         var cluster = clusterScope.Cluster;
         await cluster.Connect();
 
-        await cluster.SeedResource<V1Pod>(waitForReady: true);
+        await cluster.SeedResource<V1Pod>(waitForReady: true, cancellationToken: TestContext.Current.CancellationToken);
         await cluster.Disconnect();
 
         cluster.ActiveResourceInformerTaskCount.ShouldBe(0);
+    }
+    [Fact]
+    public async Task DisconnectDisposesClientAfterInformerTasksComplete()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var watchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var scope = await new TestClusterGenerator().CreateAsync(
+            new TestClusterConfig(),
+            TestContext.Current.CancellationToken);
+        DisposeTrackingKubernetes? trackedClient = null;
+        scope.Cluster.KubernetesClientFactory = configuration => trackedClient = new DisposeTrackingKubernetes(
+            configuration,
+            new BlockingPodWatchHandler(watchStarted, releaseWatch.Task, timeout.Token),
+            scope.FakeApi!.CreateClient("system:admin", useRoleBasedAuthorization: false));
+
+        await scope.Cluster.Connect();
+        await scope.Cluster.Permissions.UpdateCanI<V1Pod>(Verb.List);
+        await scope.Cluster.Permissions.UpdateCanI<V1Pod>(Verb.Watch);
+        await scope.Cluster.SeedResource<V1Pod>(false, TestContext.Current.CancellationToken);
+
+        await watchStarted.Task.WaitAsync(timeout.Token);
+        var disconnect = scope.Cluster.Disconnect();
+        trackedClient.ShouldNotBeNull();
+        trackedClient.Disposed.ShouldBeFalse();
+
+        releaseWatch.TrySetResult();
+        await disconnect.WaitAsync(timeout.Token);
+        trackedClient.Disposed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task CancellingAsWatchStartsStopsInformer()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await using var services = KubernetesTestServiceProvider.Build(new KubernetesTestSettingsStore());
+        var state = new WatchCancellationState(cancellation);
+        var generator = new TestClusterGenerator(services);
+        await using var clusterScope = await generator.CreateAsync(
+            new TestClusterConfig { HttpHandlerFactory = () => [new CancelWatchHandler(state)] },
+            TestContext.Current.CancellationToken);
+        using var informer = new ResourceInformer<V1Pod>(
+            clusterScope.Client,
+            new KubernetesTestHostApplicationLifetime(),
+            NullLogger<ResourceInformer<V1Pod>>.Instance);
+        informer.StartWatching();
+
+        using var releaseWorker = new ManualResetEventSlim();
+        TaskCompletionSource workerStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocker = Task.Run(() =>
+        {
+            workerStarted.SetResult();
+            releaseWorker.Wait(TestContext.Current.CancellationToken);
+        }, TestContext.Current.CancellationToken);
+        try
+        {
+            await workerStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+            var run = informer.RunInfinite(cancellation.Token);
+            await state.WatchStarted.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            try
+            {
+                await run.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested
+                && !TestContext.Current.CancellationToken.IsCancellationRequested)
+            {
+            }
+
+        }
+        finally
+        {
+            releaseWorker.Set();
+            await blocker;
+        }
     }
 
     [Fact]
@@ -33,7 +151,7 @@ public sealed class ClusterRuntimeTests : ClusterRuntimeAssertions
         var activeInformerTaskCountBeforeSeeding = cluster.ActiveResourceInformerTaskCount;
 
         await cluster.Connect();
-        await cluster.SeedResource<V1Pod>(waitForReady: true);
+        await cluster.SeedResource<V1Pod>(waitForReady: true, cancellationToken: TestContext.Current.CancellationToken);
 
         cluster.ActiveResourceInformerTaskCount.ShouldBeGreaterThan(activeInformerTaskCountBeforeSeeding);
     }
@@ -89,6 +207,183 @@ public sealed class ClusterRuntimeTests : ClusterRuntimeAssertions
         cluster.Permissions.CanIAnyNamespace<V1Service>(Verb.List).ShouldBeFalse();
     }
 
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Reliability",
+        "CA2000",
+        Justification = "The HTTP handler ownership transfers to the generated client pipeline.")]
+    public async Task SeedingNamespacedResourceWaitsForApiDiscovery()
+    {
+        var discoveryState = new DiscoveryGateState();
+        await using var clusterScope = await new TestClusterGenerator().CreateAsync(
+            new TestClusterConfig
+            {
+                Type = KubernetesBackend.Fake,
+                AuthenticatedUser = KubernetesRbac.ServiceAccountUser,
+                InitialResources =
+                [
+                    new V1Namespace { Metadata = new V1ObjectMeta { Name = "my-app" } },
+                    new V1ServiceAccount
+                    {
+                        Metadata = new V1ObjectMeta
+                        {
+                            Name = KubernetesRbac.ServiceAccountName,
+                            NamespaceProperty = KubernetesRbac.ServiceAccountNamespace,
+                        },
+                    },
+                    .. KubernetesRbac.ClusterWide(
+                        new RbacRule("namespaces", "list"),
+                        new RbacRule("namespaces", "watch")),
+                    .. KubernetesRbac.InNamespace(
+                        "my-app",
+                        new RbacRule("pods", "list"),
+                        new RbacRule("pods", "watch")),
+                ],
+                HttpHandlerFactory = () => [new DiscoveryGateHandler(discoveryState)],
+            },
+            TestContext.Current.CancellationToken);
+        var cluster = clusterScope.Cluster;
+        await cluster.Connect();
+        cluster.Connected.ShouldBeTrue();
+
+        await TestWait.UntilAsync(
+            () => discoveryState.RequestCount > 0,
+            TimeSpan.FromSeconds(10),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var podKind = GroupApiVersionKind.From<V1Pod>();
+        await cluster.Permissions.UpdatePermissionsAllNamespaceAsync(podKind, true, Verb.List);
+        await cluster.Permissions.UpdatePermissionsAllNamespaceAsync(podKind, true, Verb.Watch);
+
+        try
+        {
+            var seedTask = cluster.SeedResource<V1Pod>(waitForReady: true, cancellationToken: TestContext.Current.CancellationToken);
+
+            await TestWait.NextPollAsync(
+                TimeSpan.FromMilliseconds(50),
+                TestContext.Current.CancellationToken);
+            seedTask.IsCompleted.ShouldBeFalse(
+                $"globalPods={cluster.Permissions.CanI<V1Pod>(Verb.List)}; namespaced={cluster.IsResourceNamespaced<V1Pod>()}; fault={seedTask.Exception}");
+
+            discoveryState.Gate.SetResult();
+            await seedTask.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            discoveryState.Gate.TrySetResult();
+        }
+
+        var container = cluster.Objects[podKind].ShouldBeOfType<ContainerClass<V1Pod>>();
+        container.InformerCount.ShouldBe(
+            1,
+            $"connected={cluster.Connected}; namespaced={cluster.IsResourceNamespaced<V1Pod>()}; requests={discoveryState.RequestCount}");
+    }
+
+    private sealed class DiscoveryGateState
+    {
+        private int _requestCount;
+
+        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int RequestCount => Volatile.Read(ref _requestCount);
+
+        public void OnDiscoveryRequest() => Interlocked.Increment(ref _requestCount);
+    }
+
+    private sealed class WatchCancellationState(CancellationTokenSource cancellation)
+    {
+        private int _watchStarted;
+
+        public TaskCompletionSource WatchStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Cancel()
+        {
+            if (Interlocked.Exchange(ref _watchStarted, 1) == 0)
+            {
+                cancellation.Cancel();
+                WatchStarted.TrySetResult();
+            }
+        }
+    }
+
+    private sealed class DisposeTrackingKubernetes(
+        k8s.KubernetesClientConfiguration configuration,
+        params DelegatingHandler[] handlers) : k8s.Kubernetes(configuration, handlers)
+    {
+        public bool Disposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Disposed = true;
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class BlockingPodWatchHandler(
+        TaskCompletionSource started,
+        Task gate,
+        CancellationToken testToken) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri;
+            if (uri is not null
+                && uri.AbsolutePath.EndsWith("/pods", StringComparison.Ordinal)
+                && uri.Query.Contains("watch=true", StringComparison.OrdinalIgnoreCase))
+            {
+                started.TrySetResult();
+                // Hold the request until the test releases it. Observing the request token here
+                // would let disconnect abort the watch immediately, so the test could no longer
+                // verify that dispose waits for informer tasks to unwind.
+                await gate.WaitAsync(testToken);
+            }
+
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class CancelWatchHandler(WatchCancellationState state) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var response = base.SendAsync(request, cancellationToken);
+            if (request.RequestUri is { } uri
+                && uri.AbsolutePath.EndsWith("/pods", StringComparison.Ordinal)
+                && uri.Query.Contains("watch=true", StringComparison.OrdinalIgnoreCase))
+            {
+                state.Cancel();
+            }
+
+            return response;
+        }
+    }
+
+    private sealed class DiscoveryGateHandler(DiscoveryGateState state) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath;
+            if (string.Equals(path, "/api", StringComparison.Ordinal)
+                || string.Equals(path, "/apis", StringComparison.Ordinal))
+            {
+                state.OnDiscoveryRequest();
+                await state.Gate.Task.WaitAsync(cancellationToken);
+            }
+
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
     protected override async Task<TestCluster> CreateHarnessAsync(KubernetesBackend backend)
     {
         var harness = await new TestClusterGenerator().CreateAsync(
@@ -124,7 +419,7 @@ public sealed class ClusterRuntimeTests : ClusterRuntimeAssertions
             new TestClusterConfig { Type = backend },
             TestContext.Current.CancellationToken);
         await harness.Cluster.Connect();
-        await harness.Cluster.SeedResource<V1Namespace>(true);
+        await harness.Cluster.SeedResource<V1Namespace>(true, TestContext.Current.CancellationToken);
 
         var created = await harness.CreateAsync(
             new V1Namespace { Metadata = new V1ObjectMeta { Name = "refresh-test" } },

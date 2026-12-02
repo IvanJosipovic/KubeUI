@@ -1,5 +1,6 @@
 namespace KubeUI.Testing.Utilities;
 
+#pragma warning disable CA1068 // CancellationToken intentionally precedes the optional beforePoll callback; this public helper is called from many test projects, so reordering would break numerous positional call sites
 public static class TestWait
 {
     public static Task UntilAsync(
@@ -30,10 +31,7 @@ public static class TestWait
         Action? beforePoll = null)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        if (timeout <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(timeout));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
 
         var deadline = DateTime.UtcNow + timeout;
         var interval = new PeriodicTimer(pollInterval ?? TimeSpan.FromMilliseconds(25));
@@ -66,6 +64,12 @@ public static class TestWait
         }
     }
 
+    /// <summary>
+    /// Polls a value factory until it returns a non-null value. Unlike
+    /// <see cref="UntilAsync(Func{bool}, TimeSpan, TimeSpan?, CancellationToken, Action?)"/>,
+    /// a timeout does NOT throw: the last value is returned and callers must assert it
+    /// (e.g. <c>result.ShouldNotBeNull()</c>).
+    /// </summary>
     public static async Task<T?> UntilValueAsync<T>(
         Func<T?> valueFactory,
         TimeSpan timeout,
@@ -75,10 +79,7 @@ public static class TestWait
         where T : class
     {
         ArgumentNullException.ThrowIfNull(valueFactory);
-        if (timeout <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(timeout));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
 
         var deadline = DateTime.UtcNow + timeout;
         var interval = new PeriodicTimer(pollInterval ?? TimeSpan.FromMilliseconds(25));
@@ -124,3 +125,4 @@ public static class TestWait
             beforePoll: beforePoll);
     }
 }
+#pragma warning restore CA1068

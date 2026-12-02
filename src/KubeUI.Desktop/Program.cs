@@ -1,20 +1,24 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Markup.Declarative;
 using Avalonia.Threading;
-#if DEBUG
-using Declarative.Avalonia.AgentTools;
-#endif
-using KubeUI.Avalonia;
-using KubeUI.AI.Diagnostics;
-using KubeUI.Avalonia.Infrastructure;
-using KubeUI.Avalonia.Infrastructure.DependencyInjection;
-using KubeUI.Avalonia.Infrastructure.Platform;
-using KubeUI.Avalonia.Services.Settings;
+using KubernetesClient.Informer.Client;
+using KubeUI.App;
+using KubeUI.App.Infrastructure;
+using KubeUI.App.Infrastructure.DependencyInjection;
+using KubeUI.App.Infrastructure.Mcp;
+using KubeUI.App.Infrastructure.Platform;
+using KubeUI.App.Options;
+using KubeUI.App.Services.Settings;
+using KubeUI.Features.AI.Diagnostics;
+using KubeUI.Features.AI.Mcp;
+using KubeUI.Features.AI.Mcp.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -23,7 +27,9 @@ using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using SVCSystems.Avalonia.CSharpUI;
 using Velopack;
+
 
 namespace KubeUI.Desktop;
 
@@ -39,6 +45,7 @@ internal static class Program
         EnsureMacOsPath();
 
         using var host = CreateHostBuilder(args).Build();
+        host.Services.ConfigureKubeUIKubernetesJsonLogging();
 
         try
         {
@@ -71,29 +78,36 @@ internal static class Program
     {
         RegisterAvaloniaShutdown(services);
 
-        var builder = AppBuilder.Configure(() => new App(services));
+        var builder = AppBuilder.Configure(() => new App.App(services));
         builder = (configurePlatform ?? (static builder => builder.UsePlatformDetect()))(builder);
 
         builder = builder
             .ConfigureFonts(fontManager => fontManager.AddFontCollection(new CascadiaMonoFontCollection()))
             .WithInterFont()
             .UseServiceProvider(services)
-            .UseComponentControlFactory(type => (Control)ActivatorUtilities.CreateInstance(services, type))
+            .UseControlFactory(type => CreateComponentControl(type, services))
             .UseViewInitializationStrategy(ViewInitializationStrategy.Lazy);
 #if DEBUG
         if (enableDevelopmentTools)
         {
-            builder = builder
-                .UseHotReload()
-                .UseAgentInspector(o =>
-                {
-                    o.EnableInteraction = true;
-                    o.Services = services;
-                });
+            builder = builder.UseHotReload();
         }
 #endif
         return builder;
     }
+
+    /// <summary>
+    /// Creates a CSharpUI component control from the application's service provider.
+    /// </summary>
+    /// <param name="type">Component control type requested by the CSharpUI view factory.</param>
+    /// <param name="services">Application services used to construct the control.</param>
+    /// <returns>The created control.</returns>
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2067",
+        Justification = "SVCSystems.Avalonia.CSharpUI exposes the control factory as an unannotated Func<Type, Control>. KubeUI declares no ComponentBase types, so this reflection path is unreachable; all views are resolved through the generated ViewLocator factories.")]
+    private static Control CreateComponentControl(Type type, IServiceProvider services)
+        => (Control)ActivatorUtilities.CreateInstance(services, type);
 
     internal static void StartHostAfterAvaloniaSetup(
         IHost host,
@@ -136,9 +150,10 @@ internal static class Program
     internal static HostApplicationBuilder CreateHostBuilder(
         string[] args,
         bool includeOptionalServices = true,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        SettingsPersistenceData? settingsOverride = null)
     {
-        return CreateDesktopHostBuilder(args, includeOptionalServices, configureServices, null, null);
+        return CreateDesktopHostBuilder(args, includeOptionalServices, configureServices, null, null, settingsOverride);
     }
 
     private static HostApplicationBuilder CreateDesktopHostBuilder(
@@ -146,20 +161,28 @@ internal static class Program
         bool includeOptionalServices,
         Action<IServiceCollection>? configureServices,
         int? mcpPortOverride,
-        bool? mcpEnabledOverride)
+        bool? mcpEnabledOverride,
+        SettingsPersistenceData? settingsOverride = null)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings
         {
             ApplicationName = "KubeUI",
             Args = args
         });
+
         builder.Logging.SetMinimumLevel(LogLevel.Debug);
 
-        var settings = SettingsPersistenceLoader.Load();
-        builder.Services.AddKubeUIAppServices();
+        var settings = settingsOverride ?? SettingsPersistenceLoader.Load();
+
+        // A settings file can explicitly contain "PreviewFeatures": null, which bypasses the
+        // property initializer. Fall back to defaults so startup cannot fault on a null deref.
+        builder.Services.AddKubeUIAppServices(settings.Settings.PreviewFeatures ?? new FeatureSettings());
 
         if (mcpEnabledOverride ?? settings.Settings.McpServerEnabled)
-            builder.Services.AddKubeUIMcpServer(mcpPortOverride ?? settings.Settings.McpServerPort);
+            builder.Services.AddKubeUIMcpServer<McpTools>(
+                mcpPortOverride ?? settings.Settings.McpServerPort,
+                McpToolJsonSerializationContext.CreateSerializerOptions(),
+                static (services, port) => new McpServerHostedService(services, port));
 
         if (includeOptionalServices && settings.Settings.TelemetryEnabled)
             builder.Services.AddTelemetry();
@@ -190,6 +213,9 @@ internal static class Program
         // Tests use this helper only; keep streamed MCP responses from stretching each host teardown to the full shutdown grace period.
         hostBuilder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(1));
         var host = hostBuilder.Build();
+        // Report Kubernetes types that still fall back to reflection-based serialization so the
+        // remaining source-generation gaps are visible in the logs.
+        host.Services.ConfigureKubeUIKubernetesJsonLogging();
         host.Start();
         return host;
     }
@@ -236,7 +262,8 @@ internal static class Program
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource
                 .AddService("Desktop", "com.KubeUI.Desktop", serviceVersion: version)
-            .AddOperatingSystemDetector()
+                .AddOperatingSystemDetector()
+                .AddHostDetector()
                 .AddAttributes(new Dictionary<string, object>(StringComparer.Ordinal)
                 {
 #if DEBUG
@@ -284,8 +311,9 @@ internal static class Program
                 tracingProvider
                     .AddSource(Source.Name)
                     .AddSource(AgentActivitySource.SourceName)
-                    .AddSource(Kubernetes.Client.KubeInstrumentation.SourceName)
+                    .AddSource(KubeUIAvaloniaServiceCollectionExtensions.KubernetesActivitySourceName)
                     .AddSource(Instrumentation.SourceName)
+                    .AddSource(InformerDiagnostics.ActivitySourceName)
                     .AddHttpClientInstrumentation()
                     .AddOtlpExporter(e =>
                     {
@@ -303,6 +331,29 @@ internal static class Program
         if (!OperatingSystem.IsMacOS())
             return;
 
+        var path = BuildMacOsPath(Environment.GetEnvironmentVariable("PATH"));
+
+        // Set the managed PATH first. Unix Process.Start resolves bare exec commands (for example a
+        // kubeconfig's kubelogin plugin) from .NET's cached environment, and that path already worked.
+        Environment.SetEnvironmentVariable("PATH", path);
+
+        // The managed setter does not touch the native environ. Helm.NET's Go shim snapshots the native
+        // environment when its runtime initialises, so a GUI-launched app's default PATH
+        // (/usr/bin:/bin:/usr/sbin:/sbin) leaves client-go credential plugins unresolvable. Write the
+        // native value too, before any native module loads. Best effort: a native failure must not
+        // undo the managed PATH above.
+        try
+        {
+            NativeEnvironment.SetVariable("PATH", path);
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine($"Unable to set the native PATH: {exception.Message}");
+        }
+    }
+
+    internal static string BuildMacOsPath(string? existingPath)
+    {
         var macOsDefaultPaths = new[]
         {
             "/opt/homebrew/bin",
@@ -314,19 +365,32 @@ internal static class Program
             "/sbin"
         };
 
-        var existingPath = Environment.GetEnvironmentVariable("PATH");
-
         var paths = existingPath?
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList()
             ?? [];
 
-        foreach (var path in macOsDefaultPaths)
+        foreach (var macOsPath in macOsDefaultPaths)
         {
-            if (!paths.Contains(path, StringComparer.Ordinal))
-                paths.Add(path);
+            if (!paths.Contains(macOsPath, StringComparer.Ordinal))
+                paths.Add(macOsPath);
         }
 
-        Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, paths));
+        return string.Join(Path.PathSeparator, paths);
+    }
+
+    private static class NativeEnvironment
+    {
+        [DllImport("libc", EntryPoint = "setenv")]
+        private static extern int SetEnv(byte[] name, byte[] value, int overwrite);
+
+        internal static void SetVariable(string name, string value)
+        {
+            // setenv expects NUL-terminated UTF-8 byte strings on Unix.
+            var nameBytes = Encoding.UTF8.GetBytes(name + "\0");
+            var valueBytes = Encoding.UTF8.GetBytes(value + "\0");
+            if (SetEnv(nameBytes, valueBytes, overwrite: 1) != 0)
+                throw new InvalidOperationException($"Failed to set native environment variable '{name}'.");
+        }
     }
 }
