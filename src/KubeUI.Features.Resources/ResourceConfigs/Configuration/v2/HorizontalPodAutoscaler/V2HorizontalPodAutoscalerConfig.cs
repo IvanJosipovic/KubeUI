@@ -17,6 +17,12 @@ public sealed partial class V2HorizontalPodAutoscalerConfig : ResourceConfig<V2H
         return [
             NameColumn(SortDirection.Ascending),
             NamespaceColumn(),
+            new ResourceListColumn<V2HorizontalPodAutoscaler, string>()
+            {
+                Key = "metrics",
+                Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Metrics.CurrentValue()!,
+                Field = x => x.Spec?.Metrics is { Count: > 0 } metrics ? string.Join(", ", metrics.Select(metric => metric.Type + (metric.Resource?.Name is { Length: > 0 } name ? "/" + name : ""))) : "",
+            },
             new ResourceListColumn<V2HorizontalPodAutoscaler, int>()
             {
                 Key = "min-pods",
@@ -31,16 +37,16 @@ public sealed partial class V2HorizontalPodAutoscalerConfig : ResourceConfig<V2H
             },
             new ResourceListColumn<V2HorizontalPodAutoscaler, int>()
             {
-                Key = "replica",
-                Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Replica.CurrentValue()!,
+                Key = "replicas",
+                Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Replicas.CurrentValue()!,
                 Field = x => x.Status.CurrentReplicas ?? 0,
             },
             AgeColumn(),
             new ResourceListColumn<V2HorizontalPodAutoscaler, string>()
             {
-                Key = "conditions",
-                Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Conditions.CurrentValue()!,
-                Field = x => x.Status.Conditions?.FirstOrDefault(y => y.Status == "True")?.Type ?? "",
+                Key = "status",
+                Name = ResourcesLanguageManager.Instance.ResourceConfigBase_Status.CurrentValue()!,
+                Field = x => x.Status?.Conditions?.FirstOrDefault(c => c.Status == "True")?.Type ?? "",
             },
         ];
     }

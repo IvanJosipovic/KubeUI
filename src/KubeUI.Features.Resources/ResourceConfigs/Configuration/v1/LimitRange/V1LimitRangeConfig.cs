@@ -17,6 +17,7 @@ public sealed partial class V1LimitRangeConfig : ResourceConfig<V1LimitRange>
         return [
             NameColumn(SortDirection.Ascending),
             NamespaceColumn(),
+            AgeColumn(),
         ];
     }
 

@@ -1,4 +1,20 @@
 {
+  "GatewayApiColumns_Accepted": "Accepted",
+  "GatewayApiColumns_Addresses": "Addresses",
+  "GatewayApiColumns_AttachedRoutes": "Attached Routes",
+  "GatewayApiColumns_Class": "Class",
+  "GatewayApiColumns_Controller": "Controller",
+  "GatewayApiColumns_From": "From",
+  "GatewayApiColumns_Hostnames": "Hostnames",
+  "GatewayApiColumns_ListenerCount": "Listeners",
+  "GatewayApiColumns_Listeners": "Listeners",
+  "GatewayApiColumns_ParentGateway": "Parent Gateway",
+  "GatewayApiColumns_ParentGateways": "Parent Gateways",
+  "GatewayApiColumns_Programmed": "Programmed",
+  "GatewayApiColumns_Rules": "Rules",
+  "GatewayApiColumns_TargetServices": "Target Services",
+  "GatewayApiColumns_To": "To",
+  "GatewayApiColumns_Validation": "Validation",
   "GatewayApiCustomResourceConfig_ExperimentalGroup": "Experimental",
   "GatewayApiCustomResourceConfig_GatewayGroup": "Gateway"
 }
