@@ -24,12 +24,6 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
     {
         return [
             NameColumn(SortDirection.Ascending),
-            new ResourceListColumn<V1Node, string>()
-            {
-                Key = "instance-type",
-                Name = ResourcesLanguageManager.Instance.V1NodeConfig_Instance_Type.CurrentValue()!,
-                Field = x => x?.Metadata?.Labels?.TryGetValue("node.kubernetes.io/instance-type", out var value) == true ? value : string.Empty,
-            },
             new ResourceListColumn<V1Node, decimal>()
             {
                 Key = "cpu",
@@ -61,17 +55,31 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
             },
             new ResourceListColumn<V1Node, string>()
             {
+                Key = "roles",
+                Name = ResourcesLanguageManager.Instance.V1NodeConfig_Roles.CurrentValue()!,
+                Field = x => x?.Metadata?.Labels is { Count: > 0 } labels
+                    ? string.Join(", ", labels.Where(label => label.Key.StartsWith("node-role.kubernetes.io/", StringComparison.Ordinal)).Select(label => label.Key["node-role.kubernetes.io/".Length..]))
+                    : "",
+            },
+            new ResourceListColumn<V1Node, string>()
+            {
                 Key = "version",
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_Version.CurrentValue()!,
                 Field = x => x?.Status?.NodeInfo?.KubeletVersion ?? string.Empty,
             },
+            AgeColumn(),
             new ResourceListColumn<V1Node, string>()
             {
-                Key = "status",
-                Name = ResourcesLanguageManager.Instance.V1NodeConfig_Status.CurrentValue()!,
-                Field = x => x?.Status?.Conditions?.FirstOrDefault(x => x.Type == "Ready")?.Reason ?? string.Empty,
+                Key = "conditions",
+                Name = ResourcesLanguageManager.Instance.V1NodeConfig_Conditions.CurrentValue()!,
+                Field = x => x?.Status?.Conditions is { Count: > 0 } conditions ? string.Join(", ", conditions.Select(condition => condition.Type + "=" + condition.Status)) : "",
             },
-            AgeColumn(),
+            new ResourceListColumn<V1Node, string>()
+            {
+                Key = "instance-type",
+                Name = ResourcesLanguageManager.Instance.V1NodeConfig_Instance_Type.CurrentValue()!,
+                Field = x => x?.Metadata?.Labels?.TryGetValue("node.kubernetes.io/instance-type", out var value) == true ? value : string.Empty,
+            },
         ];
     }
 

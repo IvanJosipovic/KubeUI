@@ -27,6 +27,12 @@ public sealed partial class V1PriorityClassConfig : ResourceConfig<V1PriorityCla
                 Name = ResourcesLanguageManager.Instance.V1PriorityClassConfig_Global_Default.CurrentValue()!,
                 Field = x => x.GlobalDefault ?? false,
             },
+            new ResourceListColumn<V1PriorityClass, int>()
+            {
+                Key = "pods",
+                Name = ResourcesLanguageManager.Instance.V1PriorityClassConfig_Pods.CurrentValue()!,
+                Field = x => Cluster.Runtime.GetResourceList<V1Pod>().Count(pod => pod.Spec?.PriorityClassName == x.Metadata?.Name),
+            },
             AgeColumn(),
         ];
     }

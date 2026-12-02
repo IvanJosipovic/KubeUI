@@ -18,6 +18,9 @@ internal abstract class GatewayApiCustomResourceConfig : CustomResourceConfig
     private NavigationPlacement? _cachedNavigation;
 
     /// <inheritdoc />
+    protected override bool IncludeAdditionalPrinterColumns => false;
+
+    /// <inheritdoc />
     public override NavigationPlacement Navigation
     {
         get

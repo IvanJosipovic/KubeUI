@@ -17,6 +17,7 @@ public sealed partial class V1ResourceQuotaConfig : ResourceConfig<V1ResourceQuo
         return [
             NameColumn(SortDirection.Ascending),
             NamespaceColumn(),
+            AgeColumn(),
         ];
     }
 

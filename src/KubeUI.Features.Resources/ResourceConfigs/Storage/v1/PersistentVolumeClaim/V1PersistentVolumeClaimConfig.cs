@@ -30,6 +30,12 @@ public sealed partial class V1PersistentVolumeClaimConfig : ResourceConfig<V1Per
                 Display = x => x.Spec.Resources?.Requests["storage"]?.CanonicalizeString(ResourceQuantity.SuffixFormat.BinarySI) ?? "",
                 Field = x => x.Spec.Resources?.Requests["storage"]?.ToDecimal() ?? 0,
             },
+            new ResourceListColumn<V1PersistentVolumeClaim, int>()
+            {
+                Key = "pods",
+                Name = ResourcesLanguageManager.Instance.V1PersistentVolumeClaimConfig_Pods.CurrentValue()!,
+                Field = x => Cluster.Runtime.GetResourceList<V1Pod>().Count(pod => pod.Spec?.Volumes?.Any(volume => volume.PersistentVolumeClaim?.ClaimName == x.Metadata?.Name) == true),
+            },
             AgeColumn(),
             new ResourceListColumn<V1PersistentVolumeClaim, string>()
             {

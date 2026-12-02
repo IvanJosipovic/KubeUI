@@ -1,3 +1,4 @@
+using k8s.Models;
 using KubeUI.Features.Resources;
 using KubeUI.Kubernetes;
 
@@ -21,4 +22,14 @@ internal sealed class ListenerSetConfig : GatewayApiCustomResourceConfig
                   protocol: HTTP
                   port: 80
             """;
+
+
+    protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
+    {
+        return [
+            GatewayApiColumns.Text("parent-gateway", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateway.CurrentValue()!, ".status.parents[*].parentRef.name"),
+            GatewayApiColumns.Count("listener-count", GatewayApiLanguageManager.Instance.GatewayApiColumns_ListenerCount.CurrentValue()!, ".spec.listeners"),
+            GatewayApiColumns.Sum("attached-routes", GatewayApiLanguageManager.Instance.GatewayApiColumns_AttachedRoutes.CurrentValue()!, ".status.listeners[*].attachedRoutes"),
+        ];
+    }
 }
