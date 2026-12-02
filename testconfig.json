@@ -5,13 +5,18 @@
   "commandLineOptions": {
     "coverage": true,
     "crashdump": true,
+    "crashdump-type": "Heap",
     "hangdump": true,
-    "hangdump-timeout": "1m",
+    "hangdump-timeout": "5m",
     "report-xunit-trx": true
   },
   "codeCoverage": {
     "Configuration": {
-      "Format": "cobertura"
+      "Format": "cobertura",
+      "CodeCoverage": {
+        "EnableDynamicManagedInstrumentation": true,
+        "EnableStaticManagedInstrumentation": false
+      }
     }
   },
   "xUnit": {

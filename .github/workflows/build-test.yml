@@ -25,20 +25,26 @@ jobs:
               ${{ runner.os }}-nuget-
 
       - name: Build
-        run: dotnet build --configuration Release --tl:off -clp:ErrorsOnly
+        run: dotnet build --configuration Release
 
       - name: Test
+        env:
+          DOTNET_CreateDumpDiagnostics: "1"
         run: |
           dotnet test \
             --configuration Release \
-            --no-build
+            --no-build \
+            --diagnostic \
+            --diagnostic-synchronous-write
 
-      - name: Upload test dump
-        if: failure()
+      - name: Upload test diagnostics
+        if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: test-diagnostics
           path: TestResults/
+          retention-days: 3
+          compression-level: 1
 
       - name: Test Report
         uses: dorny/test-reporter@v3
@@ -47,6 +53,7 @@ jobs:
           name: KubeUI Tests
           path: TestResults/*.trx
           reporter: dotnet-trx
+          fail-on-error: false
 
       - name: Test Summary
         uses: EnricoMi/publish-unit-test-result-action@v2
