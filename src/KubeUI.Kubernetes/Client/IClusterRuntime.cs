@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using DynamicData;
 using k8s;
 using k8s.KubeConfigModels;
@@ -6,13 +7,15 @@ using KubernetesClient.Informer.Client;
 
 namespace KubeUI.Kubernetes;
 
+[SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "Public API contract; renaming a parameter is a breaking change. Revisit in next major version.")]
 public interface IClusterRuntime
 {
     IReadOnlyDictionary<GroupApiVersionKind, object> Objects { get; }
     bool Connected { get; set; }
     ClusterStatus Status { get; set; }
     string? LastError { get; set; }
-    bool IsMetricsAvailable { get; }
+    /// <summary>Gets metrics capability for Kubernetes Metrics Server and Prometheus backends.</summary>
+    IClusterMetrics Metrics { get; }
     bool ListNamespaces { get; set; }
     event Action<WatchEventType, GroupApiVersionKind, IKubernetesObject<V1ObjectMeta>>? OnChange;
     event Action<IClusterRuntime>? NamespaceSelectionRequired;
@@ -27,8 +30,6 @@ public interface IClusterRuntime
     string KubeConfigPath { get; set; }
     string Name { get; set; }
     ReadOnlyObservableCollection<V1Namespace> Namespaces { get; }
-    ObservableCollection<NodeMetrics> NodeMetrics { get; }
-    ObservableCollection<PodMetrics> PodMetrics { get; }
     ObservableCollection<PortForwarder> PortForwarders { get; }
     IClusterAuthorization Permissions { get; }
     bool IsResourceNamespaced(GroupApiVersionKind kind);
@@ -39,7 +40,10 @@ public interface IClusterRuntime
     void RemovePortForward(PortForwarder pf);
     Task AddOrUpdateResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new();
     Task Connect();
-    Task EnsureOpenApiSchemasAsync();
+    /// <summary>Reapplies the current cluster metrics settings when the cluster is connected.</summary>
+    Task ReinitializeMetricsAsync() => Task.CompletedTask;
+    /// <summary>Ensures OpenAPI schemas are loaded and reports whether they are available.</summary>
+    Task<bool> EnsureOpenApiSchemasAsync();
     Task Disconnect();
     Task DeleteResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new();
     Task DryRunYaml(Stream stream);
