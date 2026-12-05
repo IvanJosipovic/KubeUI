@@ -93,8 +93,8 @@
     <PackageVersion Include="SvcSystems.AI.AgentClientProtocol" Version="1.0.0-alpha.12" />
     
     <!-- TextMate -->
-    <PackageVersion Include="TextMateSharp" Version="2.0.5" />
-    <PackageVersion Include="TextMateSharp.Grammars" Version="2.0.5" />
+    <PackageVersion Include="TextMateSharp" Version="3.0.1" />
+    <PackageVersion Include="TextMateSharp.Grammars" Version="3.0.1" />
     
     <!-- Utilities -->
     <PackageVersion Include="Humanizer.Core" Version="3.0.10" />
