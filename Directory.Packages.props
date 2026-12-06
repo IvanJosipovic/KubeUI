@@ -59,9 +59,9 @@
     <PackageVersion Include="KokoroSharp.CPU" Version="0.8.5" />
     
     <!-- YAML/Serialization -->
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
     <PackageVersion Include="YamlDotNet.System.Text.Json" Version="2.0.2" />
-    <PackageVersion Include="Vecc.YamlDotNet.Analyzers.StaticGenerator" Version="18.1.0" />
+    <PackageVersion Include="Vecc.YamlDotNet.Analyzers.StaticGenerator" Version="18.1.1" />
     <PackageVersion Include="JsonPathLINQ" Version="1.0.0-alpha.17" />
     <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
     
