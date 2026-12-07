@@ -39,8 +39,8 @@
     <PackageVersion Include="Xaml.Behaviors.Avalonia" Version="12.2.0" />
     <PackageVersion Include="HanumanInstitute.MvvmDialogs.Avalonia" Version="2.4.0" />
     <PackageVersion Include="HanumanInstitute.MvvmDialogs.Avalonia.Fluent" Version="2.4.0" />
-    <PackageVersion Include="Irihi.Ursa" Version="2.3.1" />
-    <PackageVersion Include="Irihi.Ursa.Themes.Semi" Version="2.3.1" />
+    <PackageVersion Include="Irihi.Ursa" Version="2.3.2" />
+    <PackageVersion Include="Irihi.Ursa.Themes.Semi" Version="2.3.2" />
     <PackageVersion Include="Irihi.Lingua" Version="1.1.0" />
     <PackageVersion Include="LiveMarkdown.Avalonia" Version="2.8.0" />
     <PackageVersion Include="Semi.Avalonia" Version="12.1.0.2" />
