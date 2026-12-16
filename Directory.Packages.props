@@ -99,7 +99,7 @@
     <!-- Utilities -->
     <PackageVersion Include="Humanizer.Core" Version="3.0.10" />
     <PackageVersion Include="Swordfish.NET.CollectionsV3" Version="3.3.16" />
-    <PackageVersion Include="NuGet.Versioning" Version="8.0.0" />
+    <PackageVersion Include="NuGet.Versioning" Version="8.0.1" />
     <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="LiveChartsCore.SkiaSharpView.Avalonia" Version="2.2.0" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
