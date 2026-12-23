@@ -1,0 +1,9 @@
+name: kubeui
+version: 1.0.0
+
+targets:
+  - opencode
+
+dependencies:
+  apm:
+    - ../KubeUI-eng
