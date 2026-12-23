@@ -33,17 +33,17 @@
     
     <!-- UI Controls -->
     <PackageVersion Include="FluentAvaloniaUI" Version="3.1.0" />
-    <PackageVersion Include="Svg.Controls.Skia.Avalonia" Version="12.2.0" />
+    <PackageVersion Include="Svg.Controls.Skia.Avalonia" Version="12.2.0.2" />
     <PackageVersion Include="SvcSystems.Avalonia.DynamicTableView" Version="1.0.0-alpha.24" />
-    <PackageVersion Include="SvcSystems.UI.Terminal" Version="2.3.5" />
+    <PackageVersion Include="SvcSystems.UI.Terminal" Version="2.3.8" />
     <PackageVersion Include="Xaml.Behaviors.Avalonia" Version="12.2.0" />
     <PackageVersion Include="HanumanInstitute.MvvmDialogs.Avalonia" Version="2.4.0" />
     <PackageVersion Include="HanumanInstitute.MvvmDialogs.Avalonia.Fluent" Version="2.4.0" />
-    <PackageVersion Include="Irihi.Ursa" Version="2.3.1" />
-    <PackageVersion Include="Irihi.Ursa.Themes.Semi" Version="2.3.1" />
+    <PackageVersion Include="Irihi.Ursa" Version="2.3.2" />
+    <PackageVersion Include="Irihi.Ursa.Themes.Semi" Version="2.3.2" />
     <PackageVersion Include="Irihi.Lingua" Version="1.1.0" />
     <PackageVersion Include="LiveMarkdown.Avalonia" Version="2.8.0" />
-    <PackageVersion Include="Semi.Avalonia" Version="12.1.0.2" />
+    <PackageVersion Include="Semi.Avalonia" Version="12.2.0" />
     
     <!-- Graph -->
     <PackageVersion Include="Westermo.GraphX.Controls.Avalonia" Version="4.4.8" />
@@ -55,7 +55,7 @@
     
     <!-- Kubernetes -->
     <PackageVersion Include="KubernetesClient" Version="21.0.41" />
-    <PackageVersion Include="KubernetesClient.Informer" Version="2.0.0-beta.6" />
+    <PackageVersion Include="KubernetesClient.Informer" Version="2.0.0-beta.7" />
     <PackageVersion Include="KokoroSharp.CPU" Version="0.8.5" />
     
     <!-- YAML/Serialization -->
@@ -90,7 +90,7 @@
     <!-- AI/MCP -->
     <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
-    <PackageVersion Include="SvcSystems.AI.AgentClientProtocol" Version="1.0.0-alpha.12" />
+    <PackageVersion Include="SvcSystems.AI.AgentClientProtocol" Version="1.0.0-alpha.15" />
     
     <!-- TextMate -->
     <PackageVersion Include="TextMateSharp" Version="3.0.2" />
@@ -103,8 +103,8 @@
     <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="LiveChartsCore.SkiaSharpView.Avalonia" Version="2.2.0" />
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
-    <PackageVersion Include="Grpc.Tools" Version="2.85.0" />
-    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
+    <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <PackageVersion Include="NReco.Logging.File" Version="1.4.0" />
     <PackageVersion Include="CliWrap" Version="3.12.0" />
     
