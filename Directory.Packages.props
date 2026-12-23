@@ -55,7 +55,7 @@
     
     <!-- Kubernetes -->
     <PackageVersion Include="KubernetesClient" Version="21.0.41" />
-    <PackageVersion Include="KubernetesClient.Informer" Version="2.0.0-beta.6" />
+    <PackageVersion Include="KubernetesClient.Informer" Version="2.0.0-beta.7" />
     <PackageVersion Include="KokoroSharp.CPU" Version="0.8.5" />
     
     <!-- YAML/Serialization -->
