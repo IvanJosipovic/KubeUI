@@ -35,7 +35,7 @@
     <PackageVersion Include="FluentAvaloniaUI" Version="3.1.0" />
     <PackageVersion Include="Svg.Controls.Skia.Avalonia" Version="12.2.0.2" />
     <PackageVersion Include="SvcSystems.Avalonia.DynamicTableView" Version="1.0.0-alpha.24" />
-    <PackageVersion Include="SvcSystems.UI.Terminal" Version="2.3.5" />
+    <PackageVersion Include="SvcSystems.UI.Terminal" Version="2.3.8" />
     <PackageVersion Include="Xaml.Behaviors.Avalonia" Version="12.2.0" />
     <PackageVersion Include="HanumanInstitute.MvvmDialogs.Avalonia" Version="2.4.0" />
     <PackageVersion Include="HanumanInstitute.MvvmDialogs.Avalonia.Fluent" Version="2.4.0" />
