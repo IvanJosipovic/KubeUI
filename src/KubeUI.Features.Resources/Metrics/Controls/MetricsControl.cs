@@ -67,7 +67,7 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
     private MetricPanelViewModel? _selectedPanel;
 
     /// <summary>Notifies bindings that a plain CLR property on this control has changed.</summary>
-    public event PropertyChangedEventHandler? PropertyChanged;
+    public new event PropertyChangedEventHandler? PropertyChanged;
 
     public ObservableCollection<MetricTabViewModel> Tabs { get; } = [];
 
@@ -239,13 +239,13 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
             .HorizontalAlignment(HorizontalAlignment.Stretch)
             .VerticalAlignment(VerticalAlignment.Stretch);
         chart.Bind(
-            LiveChartsGeneratedCode.SourceGenChart.SeriesProperty,
+            SourceGenChart.SeriesProperty,
             CompiledBinding.Create<MetricsControl, IEnumerable<ISeries>>(x => x.SelectedPanel!.Series, source: this));
         chart.Bind(
-            LiveChartsGeneratedCode.SourceGenCartesianChart.XAxesProperty,
+            SourceGenCartesianChart.XAxesProperty,
             CompiledBinding.Create<MetricsControl, ICartesianAxis[]>(x => x.SelectedPanel!.XAxes, source: this));
         chart.Bind(
-            LiveChartsGeneratedCode.SourceGenCartesianChart.YAxesProperty,
+            SourceGenCartesianChart.YAxesProperty,
             CompiledBinding.Create<MetricsControl, ICartesianAxis[]>(x => x.SelectedPanel!.YAxes, source: this));
 
         var metricsGrid = new Grid()
@@ -469,7 +469,7 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
             InvalidateArrange();
             InvalidateVisual();
 
-            foreach (var chart in this.GetVisualDescendants().OfType<LiveChartsCore.SkiaSharpView.Avalonia.CartesianChart>())
+            foreach (var chart in this.GetVisualDescendants().OfType<CartesianChart>())
             {
                 chart.InvalidateMeasure();
                 chart.InvalidateArrange();
@@ -503,7 +503,11 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
                 }
                 catch (OperationCanceledException)
                 {
-                    _logger.LogDebug("Metrics refresh canceled for cluster {ClusterName}.", _cluster?.Runtime.Name);
+                    // Avoid allocating the logging arguments when debug logging is disabled.
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug("Metrics refresh canceled for cluster {ClusterName}.", _cluster?.Runtime.Name);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -1185,6 +1189,11 @@ public sealed partial class MetricPanelViewModel : ObservableObject, IDisposable
                     Series.Move(currentIndex, index);
                 }
             }
+        }
+
+        for (var index = 0; index < Series.Count; index++)
+        {
+            Series[index].ZIndex = index + 1;
         }
 
         UpdateYAxisLimits(Series);

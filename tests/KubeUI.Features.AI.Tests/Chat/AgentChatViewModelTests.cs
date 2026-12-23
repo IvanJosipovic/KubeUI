@@ -46,7 +46,7 @@ public sealed class AgentChatViewModelTests
         logger.Verify(log => log.Log(
             LogLevel.Error,
             It.IsAny<EventId>(),
-            It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("agent test", StringComparison.Ordinal)),
+            It.Is<It.IsAnyType>((state, _) => state!.ToString() != null && state.ToString()!.Contains("agent test", StringComparison.Ordinal)),
             exception,
             It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
         await vm.DisposeAsync();
@@ -60,7 +60,7 @@ public sealed class AgentChatViewModelTests
 
         await vm.SendCommand.ExecuteAsync(null);
 
-        session.Prompt.ShouldContain("KubeUI MCP");
+        session.Prompt.ShouldNotBeNull().ShouldContain("KubeUI MCP");
         session.Prompt.ShouldContain("FullApiVersion");
         session.Prompt.ShouldContain("pkg.crossplane.io/v1");
         session.Prompt.ShouldContain("ask for approval");
@@ -104,8 +104,8 @@ public sealed class AgentChatViewModelTests
     {
         await using var session = new TestSession("session-activity", [
             new SessionUpdateEvent(new SessionUpdate(new ToolCall { ToolCallId = "call-1", Title = "kubernetes.get" })),
-            new SessionUpdateEvent(new SessionUpdate(new ToolCallUpdate { ToolCallId = "call-1", Status = "completed", Title = "kubernetes.get" })),
-            new SessionUpdateEvent(new SessionUpdate(new Plan { Entries = [new PlanEntry { Content = "Inspect pod", Priority = "high", Status = "pending" }] })),
+            new SessionUpdateEvent(new SessionUpdate(new ToolCallUpdate { ToolCallId = "call-1", Status = ToolCallStatus.Completed, Title = "kubernetes.get" })),
+            new SessionUpdateEvent(new SessionUpdate(new Plan { Entries = [new PlanEntry { Content = "Inspect pod", Priority = PlanEntryPriority.High, Status = PlanEntryStatus.Pending }] })),
             TurnCompleted()
         ]);
         var vm = CreateViewModel(new TestRegistry(new TestAgent(session)), prompt: "Inspect");
@@ -129,7 +129,7 @@ public sealed class AgentChatViewModelTests
             {
                 ToolCallId = "call-1",
                 Title = "kubernetes.get",
-                RawInput = JsonDocument.Parse("""{"namespace":"default"}""").RootElement
+                RawInput = JsonElement.Parse("""{"namespace":"default"}""")
             })),
             TurnCompleted()
         ]);
@@ -536,5 +536,5 @@ public sealed class AgentChatViewModelTests
         }));
 
     private static SessionEvent TurnCompleted()
-        => new Completed(new PromptResponse { StopReason = "end_turn" });
+        => new Completed(new PromptResponse { StopReason = StopReason.EndTurn });
 }

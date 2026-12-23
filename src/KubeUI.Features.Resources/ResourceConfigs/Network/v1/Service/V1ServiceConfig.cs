@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Collections;
 using FluentAvalonia.UI.Controls;
 using FluentIcons.Common;
@@ -41,14 +42,12 @@ public sealed partial class V1ServiceConfig : ResourceConfig<V1Service>
                 Key = "type",
                 Name = ResourcesLanguageManager.Instance.V1ServiceConfig_Type.CurrentValue()!,
                 Field = x => x.Spec.Type,
-                WidthMode = DynamicTableViewWidthMode.Cells
             },
             new ResourceListColumn<V1Service, string>()
             {
                 Key = "cluster-ip",
                 Name = ResourcesLanguageManager.Instance.V1ServiceConfig_Cluster_IP.CurrentValue()!,
                 Field = x => x.Spec.ClusterIP,
-                WidthMode = DynamicTableViewWidthMode.Cells
             },
             new ResourceListColumn<V1Service, int>()
             {
@@ -56,7 +55,6 @@ public sealed partial class V1ServiceConfig : ResourceConfig<V1Service>
                 Name = ResourcesLanguageManager.Instance.V1ServiceConfig_Ports.CurrentValue()!,
                 Display = x => x.Spec?.Ports is { Count: > 0 } ports ? string.Join(", ", ports.Select(x => $"{x.Port}{(string.IsNullOrEmpty(x.Name) ? "" : ":" + x.Name)}/{x.Protocol}")) : "",
                 Field = x => x.Spec?.Ports?.FirstOrDefault()?.Port ?? 0,
-                WidthMode = DynamicTableViewWidthMode.Cells
             },
             AgeColumn(),
         ];
@@ -80,7 +78,7 @@ public sealed partial class V1ServiceConfig : ResourceConfig<V1Service>
                     ? null
                     : new AvaloniaList<MenuItemViewModel>(selectedItem.Spec.Ports.Select(p => new MenuItemViewModel()
                     {
-                        Title = string.Format(ResourcesLanguageManager.Instance.V1ServiceConfig_MenuItem_PortFormat.CurrentValue()!, p.Name, p.Port),
+                        Title = string.Format(CultureInfo.CurrentCulture, ResourcesLanguageManager.Instance.V1ServiceConfig_MenuItem_PortFormat.CurrentValue()!, p.Name, p.Port),
                         Command = PortForwardServiceCommand,
                         CommandParameter = new ArrayList { selectedItem, p },
                     }).ToList()),
@@ -98,7 +96,7 @@ public sealed partial class V1ServiceConfig : ResourceConfig<V1Service>
             ContentDialogSettings settings = new()
             {
                 Title = ResourcesLanguageManager.Instance.ResourceListView_PortForward_Title.CurrentValue()!,
-                Content = string.Format(ResourcesLanguageManager.Instance.ResourceListView_PortForward_Content.CurrentValue()!, containerPort.Port, pf.LocalPort),
+                Content = string.Format(CultureInfo.CurrentCulture, ResourcesLanguageManager.Instance.ResourceListView_PortForward_Content.CurrentValue()!, containerPort.Port, pf.LocalPort),
                 PrimaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_PortForward_Primary.CurrentValue()!,
                 SecondaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_PortForward_Secondary.CurrentValue()!,
                 DefaultButton = FAContentDialogButton.Secondary

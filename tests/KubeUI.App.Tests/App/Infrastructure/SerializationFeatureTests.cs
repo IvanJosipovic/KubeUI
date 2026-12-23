@@ -71,6 +71,7 @@ public sealed class SerializationFeatureTests
             var metadata = configuration.JsonSerializerOptions.GetTypeInfo(modelType);
             var model = JsonSerializer.Deserialize("{}", metadata)
                 .ShouldBeAssignableTo<IKubernetesObject<V1ObjectMeta>>();
+            model.ShouldNotBeNull();
             model.ApiVersion = string.IsNullOrEmpty(resource.Kind.Group)
                 ? resource.Kind.ApiVersion
                 : $"{resource.Kind.Group}/{resource.Kind.ApiVersion}";
@@ -79,6 +80,7 @@ public sealed class SerializationFeatureTests
 
             var restored = JsonSerializer.Deserialize(serializer.Serialize(model), metadata)
                 .ShouldBeAssignableTo<IKubernetesObject<V1ObjectMeta>>();
+            restored.ShouldNotBeNull();
             restored.ApiVersion.ShouldBe(model.ApiVersion);
             restored.Kind.ShouldBe(model.Kind);
             restored.Metadata.Name.ShouldBe(model.Metadata.Name);
@@ -200,6 +202,18 @@ public sealed class SerializationFeatureTests
     }
 
     [Fact]
+    public void null_preview_features_fall_back_to_defaults()
+    {
+        SettingsPersistenceData settings = new();
+        settings.Settings.PreviewFeatures = null!;
+
+        using var host = Program.CreateHostBuilder(
+            [], includeOptionalServices: false, settingsOverride: settings).Build();
+
+        AssertCapabilities(host, disableJsonReflection: false, disableYamlReflection: false);
+    }
+
+    [Fact]
     public void application_instances_keep_independent_serialization_settings()
     {
         SettingsPersistenceData settings = new();
@@ -246,6 +260,25 @@ public sealed class SerializationFeatureTests
         secondYaml.ShouldContain("secondKey: second-value");
         secondYaml.ShouldNotContain("firstKey:");
         secondYaml.ShouldContain("enabled: true");
+    }
+
+    [Fact]
+    public void yaml_writer_serialization_matches_string_serialization()
+    {
+        using var host = CreateHost(disableJsonReflection: false, disableYamlReflection: false);
+        var serializer = host.Services.GetRequiredService<IKubernetesYamlSerializer>();
+        var resource = new V1Pod
+        {
+            ApiVersion = V1Pod.KubeApiVersion,
+            Kind = V1Pod.KubeKind,
+            Metadata = new V1ObjectMeta { Name = "streamed-pod", NamespaceProperty = "default" },
+        };
+        var expected = serializer.Serialize(resource);
+        using var writer = new StringWriter();
+
+        serializer.Serialize(resource, writer);
+
+        writer.ToString().ShouldBe(expected);
     }
 
     private static IHost CreateHost(bool disableJsonReflection, bool disableYamlReflection)

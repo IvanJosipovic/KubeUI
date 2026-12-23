@@ -92,7 +92,7 @@ public sealed class ResourceConfigBasePermissionTests
     {
         using var cluster = await Application.Current.CreateClusterAsync();
         var factory = Application.Current.GetRequiredTestService<IFactory>();
-        var layout = factory.CreateLayout();
+        var layout = factory.CreateLayout().ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents").ShouldNotBeNull();
         var config = new TrackingResourceConfig(Application.Current.GetTestServices());
@@ -103,7 +103,7 @@ public sealed class ResourceConfigBasePermissionTests
         var yamlEditor = documents.VisibleDockables!.OfType<ResourceYamlViewModel>().Single();
         try
         {
-            documents.VisibleDockables.ShouldContain(yamlEditor);
+            documents.VisibleDockables!.ShouldContain(yamlEditor);
         }
         finally
         {
@@ -117,7 +117,7 @@ public sealed class ResourceConfigBasePermissionTests
     {
         using var cluster = await Application.Current.CreateClusterAsync();
         var factory = Application.Current.GetRequiredTestService<IFactory>();
-        var layout = factory.CreateLayout();
+        var layout = factory.CreateLayout().ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents").ShouldNotBeNull();
         var config = new TrackingResourceConfig(Application.Current.GetTestServices());
@@ -135,7 +135,7 @@ public sealed class ResourceConfigBasePermissionTests
         var editor = documents.VisibleDockables!.OfType<ResourceEditorViewModel>().Single();
         try
         {
-            documents.VisibleDockables.OfType<ResourceYamlViewModel>().ShouldBeEmpty();
+            documents.VisibleDockables!.OfType<ResourceYamlViewModel>().ShouldBeEmpty();
             editor.IsCreateMode.ShouldBeTrue();
             Application.Current.GetRequiredTestService<ViewLocator>()
                 .Build(editor)

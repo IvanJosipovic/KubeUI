@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Controls.Selection;
 using DynamicData;
 using DynamicData.Binding;
@@ -39,7 +40,7 @@ public sealed partial class PortForwarderListViewModel : ViewModelBase, IInitial
         ContentDialogSettings settings = new()
         {
             Title = ResourcesLanguageManager.Instance.PortForwarderListView_Remove_Title.CurrentValue()!,
-            Content = string.Format(ResourcesLanguageManager.Instance.PortForwarderListView_Remove_Content.CurrentValue()!, pf.Namespace, pf.Name, pf.Port),
+            Content = string.Format(CultureInfo.CurrentCulture, ResourcesLanguageManager.Instance.PortForwarderListView_Remove_Content.CurrentValue()!, pf.Namespace, pf.Name, pf.Port),
             PrimaryButtonText = ResourcesLanguageManager.Instance.PortForwarderListView_Remove_Primary.CurrentValue()!,
             SecondaryButtonText = ResourcesLanguageManager.Instance.PortForwarderListView_Remove_Secondary.CurrentValue()!,
             DefaultButton = FAContentDialogButton.Secondary
@@ -86,13 +87,13 @@ public sealed partial class PortForwarderListViewModel : ViewModelBase, IInitial
             _portForwarderCache,
             static item => $"{item.Namespace}\u001f{item.Type}\u001f{item.Name}\u001f{item.Port}",
             [
-                CreateColumn("type", static item => item.Type, ResourcesLanguageManager.Instance.PortForwarderListView_Type.CurrentValue()!, DynamicTableViewWidthMode.Pixel, 80),
-                CreateColumn("name", static item => item.Name, ResourcesLanguageManager.Instance.PortForwarderListView_Name.CurrentValue()!, DynamicTableViewWidthMode.Star, 1),
-                CreateColumn("namespace", static item => item.Namespace, ResourcesLanguageManager.Instance.PortForwarderListView_Namespace.CurrentValue()!, DynamicTableViewWidthMode.Pixel, 120),
-                CreateColumn("port", static item => item.Port, ResourcesLanguageManager.Instance.PortForwarderListView_Port.CurrentValue()!, DynamicTableViewWidthMode.Pixel, 80),
-                CreateColumn("local-port", static item => item.LocalPort, ResourcesLanguageManager.Instance.PortForwarderListView_LocalPort.CurrentValue()!, DynamicTableViewWidthMode.Pixel, 100),
-                CreateColumn("connections", static item => item.Connections, ResourcesLanguageManager.Instance.PortForwarderListView_Connections.CurrentValue()!, DynamicTableViewWidthMode.Pixel, 120),
-                CreateColumn("status", static item => item.Status, ResourcesLanguageManager.Instance.PortForwarderListView_Status.CurrentValue()!, DynamicTableViewWidthMode.Pixel, 140)
+                CreateColumn("type", static item => item.Type, ResourcesLanguageManager.Instance.PortForwarderListView_Type.CurrentValue()!, new GridLength(80)),
+                CreateColumn("name", static item => item.Name, ResourcesLanguageManager.Instance.PortForwarderListView_Name.CurrentValue()!),
+                CreateColumn("namespace", static item => item.Namespace, ResourcesLanguageManager.Instance.PortForwarderListView_Namespace.CurrentValue()!, new GridLength(120)),
+                CreateColumn("port", static item => item.Port, ResourcesLanguageManager.Instance.PortForwarderListView_Port.CurrentValue()!, new GridLength(80)),
+                CreateColumn("local-port", static item => item.LocalPort, ResourcesLanguageManager.Instance.PortForwarderListView_LocalPort.CurrentValue()!, new GridLength(100)),
+                CreateColumn("connections", static item => item.Connections, ResourcesLanguageManager.Instance.PortForwarderListView_Connections.CurrentValue()!, new GridLength(120)),
+                CreateColumn("status", static item => item.Status, ResourcesLanguageManager.Instance.PortForwarderListView_Status.CurrentValue()!, new GridLength(140))
             ],
             options: new DynamicTableViewSourceOptions
             {
@@ -127,12 +128,12 @@ public sealed partial class PortForwarderListViewModel : ViewModelBase, IInitial
         string key,
         Func<PortForwarder, TValue> selector,
         string header,
-        DynamicTableViewWidthMode widthMode,
-        double width)
+        GridLength? width = null)
     {
         var column = DynamicTableViewColumn<PortForwarder>.Create(key, header, selector);
-        column.WidthMode = widthMode;
-        column.Width = width;
+        if (width.HasValue)
+            column.Width = width.Value;
+
         return column;
     }
 }

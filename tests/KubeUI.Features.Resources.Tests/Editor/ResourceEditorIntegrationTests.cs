@@ -436,8 +436,8 @@ public sealed class ResourceEditorIntegrationTests
         terminationGracePeriod.NumberValue = "also-not-a-number";
 
         vm.HasActionFailureResult.ShouldBeTrue();
-        vm.ActionResultMessage.ShouldContain("activeDeadlineSeconds");
-        vm.ActionResultMessage.ShouldContain("terminationGracePeriodSeconds");
+        vm.ActionResultMessage.ShouldNotBeNull().ShouldContain("activeDeadlineSeconds");
+        vm.ActionResultMessage.ShouldNotBeNull().ShouldContain("terminationGracePeriodSeconds");
         var view = new ResourceEditorView { DataContext = vm };
         using var window = Application.Current.CreateTestWindow(900, 700, view);
         window.Show();
@@ -446,7 +446,7 @@ public sealed class ResourceEditorIntegrationTests
             .Single(control => ReferenceEquals(control.Node, deadline));
         var deadlineEditor = deadlineControl.GetVisualDescendants().OfType<TextBox>().Single();
         DataValidationErrors.GetHasErrors(deadlineEditor).ShouldBeTrue();
-        DataValidationErrors.GetErrors(deadlineEditor).ShouldContain("Enter a valid number.");
+        DataValidationErrors.GetErrors(deadlineEditor).ShouldNotBeNull().ShouldContain("Enter a valid number.");
     }
 
     [AvaloniaFact]
@@ -521,11 +521,11 @@ public sealed class ResourceEditorIntegrationTests
         await vm.ValidateNowCommand.ExecuteAsync(null).WaitAsync(TestContext.Current.CancellationToken);
 
         vm.ValidationMessage.ShouldBeNull();
-        vm.ErrorMessage.ShouldContain("containers");
+        vm.ErrorMessage.ShouldNotBeNull().ShouldContain("containers");
         vm.HasActionFailureResult.ShouldBeTrue();
         vm.ActionResultTitle.ShouldBe(ResourcesLanguageManager.Instance.ResourceEditorView_ValidationFailed.CurrentValue()!);
-        vm.ActionResultMessage.ShouldContain("spec.containers: Required value: must specify at least one container");
-        vm.ActionResultMessage.ShouldNotContain("Operation returned an invalid status code");
+        vm.ActionResultMessage.ShouldNotBeNull().ShouldContain("spec.containers: Required value: must specify at least one container");
+        vm.ActionResultMessage.ShouldNotBeNull().ShouldNotContain("Operation returned an invalid status code");
 
         var spec = vm.EditorRoot!.Children.Single(node => node.Name == "spec");
         var containers = spec.Children.Single(node => node.Name == "containers");
@@ -539,7 +539,7 @@ public sealed class ResourceEditorIntegrationTests
             .Single(control => ReferenceEquals(control.Node, containers));
         var section = containersControl.GetVisualDescendants().OfType<ExpandableSection>().Single();
         DataValidationErrors.GetHasErrors(section).ShouldBeTrue();
-        DataValidationErrors.GetErrors(section)
+        DataValidationErrors.GetErrors(section).ShouldNotBeNull()
             .ShouldContain("Required value: must specify at least one container");
 
         var specNode = vm.EditorRoot!.Children.Single(node => node.Name == "spec");
@@ -553,9 +553,9 @@ public sealed class ResourceEditorIntegrationTests
         var specSection = specOutline.Child.ShouldBeOfType<ExpandableSection>();
         DataValidationErrors.GetHasErrors(rootSection).ShouldBeTrue();
         DataValidationErrors.GetHasErrors(specSection).ShouldBeTrue();
-        DataValidationErrors.GetErrors(rootSection)
+        DataValidationErrors.GetErrors(rootSection).ShouldNotBeNull()
             .ShouldContain("spec.containers: Required value: must specify at least one container");
-        DataValidationErrors.GetErrors(specSection)
+        DataValidationErrors.GetErrors(specSection).ShouldNotBeNull()
             .ShouldContain("spec.containers: Required value: must specify at least one container");
         rootOutline.BorderThickness.ShouldBe(new Thickness(1));
         specOutline.BorderThickness.ShouldBe(new Thickness(1));
@@ -573,7 +573,7 @@ public sealed class ResourceEditorIntegrationTests
     {
         using var cluster = await Application.Current.CreateClusterAsync();
         var factory = Application.Current.GetRequiredTestService<IFactory>();
-        var layout = factory.CreateLayout();
+        var layout = factory.CreateLayout().ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents").ShouldNotBeNull();
         var launcher = Application.Current.GetRequiredTestService<IResourceEditorLauncher>();
@@ -591,7 +591,7 @@ public sealed class ResourceEditorIntegrationTests
         {
             await launcher.Open(cluster, pod);
 
-            documents.VisibleDockables.OfType<ResourceEditorViewModel>().ShouldBe([editor]);
+            documents.VisibleDockables!.OfType<ResourceEditorViewModel>().ShouldBe([editor]);
             documents.ActiveDockable.ShouldBeSameAs(editor);
         }
         finally
@@ -606,7 +606,7 @@ public sealed class ResourceEditorIntegrationTests
     {
         using var cluster = await Application.Current.CreateClusterAsync();
         var factory = Application.Current.GetRequiredTestService<IFactory>();
-        var layout = factory.CreateLayout();
+        var layout = factory.CreateLayout().ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents").ShouldNotBeNull();
         var launcher = Application.Current.GetRequiredTestService<IResourceEditorLauncher>();
@@ -645,7 +645,7 @@ public sealed class ResourceEditorIntegrationTests
         ResourceEditorViewModel? editor = null;
         Task? openTask = null;
         var factory = services.GetRequiredService<IFactory>();
-        var layout = factory.CreateLayout();
+        var layout = factory.CreateLayout().ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents").ShouldNotBeNull();
         try

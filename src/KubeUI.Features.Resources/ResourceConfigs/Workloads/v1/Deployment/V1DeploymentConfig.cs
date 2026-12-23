@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentAvalonia.UI.Controls;
 using FluentIcons.Common;
 using HanumanInstitute.MvvmDialogs;
@@ -41,21 +42,18 @@ public sealed partial class V1DeploymentConfig : ScalableWorkloadConfig<V1Deploy
                 Name = ResourcesLanguageManager.Instance.V1DeploymentConfig_Pods.CurrentValue()!,
                 Display = x => $"{x.Status?.AvailableReplicas ?? 0}/{x.Spec?.Replicas ?? 0}",
                 Field = x => x.Status?.AvailableReplicas ?? 0,
-                WidthMode = DynamicTableViewWidthMode.Header
             },
             new ResourceListColumn<V1Deployment, int>()
             {
                 Key = "replicas",
                 Name = ResourcesLanguageManager.Instance.V1DeploymentConfig_Replicas.CurrentValue()!,
                 Field = x => x.Spec.Replicas ?? 0,
-                WidthMode = DynamicTableViewWidthMode.Header
             },
             new ResourceListColumn<V1Deployment, string>()
             {
                 Key = "available",
                 Name = ResourcesLanguageManager.Instance.V1DeploymentConfig_Available.CurrentValue()!,
                 Field = x => x.Status?.Conditions?.FirstOrDefault(x => x.Type == "Available")?.Status ?? "",
-                WidthMode = DynamicTableViewWidthMode.Header
             },
             AgeColumn(),
         ];
@@ -131,7 +129,7 @@ public sealed partial class V1DeploymentConfig : ScalableWorkloadConfig<V1Deploy
 
         var result = await _dialogService.ShowContentDialogAsync(this, new ContentDialogSettings
         {
-            Title = string.Format(paused ? ResourcesLanguageManager.Instance.V1DeploymentConfig_PauseTitle.CurrentValue()! : ResourcesLanguageManager.Instance.V1DeploymentConfig_ResumeTitle.CurrentValue()!, deployments.Count),
+            Title = string.Format(CultureInfo.CurrentCulture, paused ? ResourcesLanguageManager.Instance.V1DeploymentConfig_PauseTitle.CurrentValue()! : ResourcesLanguageManager.Instance.V1DeploymentConfig_ResumeTitle.CurrentValue()!, deployments.Count),
             Content = paused ? ResourcesLanguageManager.Instance.V1DeploymentConfig_PauseContent.CurrentValue()! : ResourcesLanguageManager.Instance.V1DeploymentConfig_ResumeContent.CurrentValue()!,
             PrimaryButtonText = paused ? ResourcesLanguageManager.Instance.V1DeploymentConfig_Pause.CurrentValue()! : ResourcesLanguageManager.Instance.V1DeploymentConfig_Resume.CurrentValue()!,
             SecondaryButtonText = FoundationLanguageManager.Instance.Shared_Cancel.CurrentValue()!,
@@ -154,7 +152,7 @@ public sealed partial class V1DeploymentConfig : ScalableWorkloadConfig<V1Deploy
             catch (Exception ex)
             {
                 failures.Add(ex);
-                ResourceUtilities.HandleException(_logger, _notificationManager, ex, string.Format(paused ? ResourcesLanguageManager.Instance.V1DeploymentConfig_PauseError.CurrentValue()! : ResourcesLanguageManager.Instance.V1DeploymentConfig_ResumeError.CurrentValue()!, deployment.Namespace(), deployment.Name()), sendNotification: true);
+                ResourceUtilities.HandleException(_logger, _notificationManager, ex, string.Format(CultureInfo.CurrentCulture, paused ? ResourcesLanguageManager.Instance.V1DeploymentConfig_PauseError.CurrentValue()! : ResourcesLanguageManager.Instance.V1DeploymentConfig_ResumeError.CurrentValue()!, deployment.Namespace(), deployment.Name()), sendNotification: true);
             }
         }
 

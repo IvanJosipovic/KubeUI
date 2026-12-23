@@ -1,4 +1,6 @@
 using System.Collections.Specialized;
+using System.Globalization;
+using Avalonia.Controls;
 using Avalonia.Controls.Notifications;
 using Avalonia.Controls.Selection;
 using Avalonia.Controls.Templates;
@@ -80,21 +82,16 @@ public sealed partial class ClusterListViewModel : ViewModelBase, IDisposable
             "name",
             ClustersLanguageManager.Instance.ClusterListView_Name.CurrentValue()!,
             static cluster => cluster.Runtime.Name);
-        nameColumn.WidthMode = DynamicTableViewWidthMode.Star;
-        nameColumn.Width = 1;
 
         var aliasColumn = DynamicTableViewColumn<ClusterWorkspace>.Create("alias", ClustersLanguageManager.Instance.ClusterListView_Alias.CurrentValue()!,
             static cluster => cluster.Alias ?? string.Empty,
             cellTemplate: CreateAliasCellTemplate());
-        aliasColumn.WidthMode = DynamicTableViewWidthMode.Star;
-        aliasColumn.Width = 1;
 
         var kubeconfigColumn = DynamicTableViewColumn<ClusterWorkspace>.Create(
             "kubeconfig",
             ClustersLanguageManager.Instance.ClusterListView_KubeConfig.CurrentValue()!,
             static cluster => cluster.Runtime.KubeConfigPath);
-        kubeconfigColumn.WidthMode = DynamicTableViewWidthMode.Star;
-        kubeconfigColumn.Width = 2;
+        kubeconfigColumn.Width = new GridLength(2, GridUnitType.Star);
 
         return [
             DynamicTableViewColumn<ClusterWorkspace>.Create("enabled", ClustersLanguageManager.Instance.ClusterListView_Enabled.CurrentValue()!,
@@ -135,7 +132,7 @@ public sealed partial class ClusterListViewModel : ViewModelBase, IDisposable
         ContentDialogSettings settings = new()
         {
             Title = ClustersLanguageManager.Instance.ClusterListView_Delete_Title.CurrentValue()!,
-            Content = string.Format(ClustersLanguageManager.Instance.ClusterListView_Delete_Content.CurrentValue()!, cluster.Runtime.Name)!,
+            Content = string.Format(CultureInfo.CurrentCulture, ClustersLanguageManager.Instance.ClusterListView_Delete_Content.CurrentValue()!, cluster.Runtime.Name)!,
             PrimaryButtonText = ClustersLanguageManager.Instance.ClusterListView_Delete_Primary.CurrentValue()!,
             SecondaryButtonText = ClustersLanguageManager.Instance.ClusterListView_Delete_Secondary.CurrentValue()!,
             DefaultButton = FAContentDialogButton.Secondary
@@ -187,7 +184,7 @@ public sealed partial class ClusterListViewModel : ViewModelBase, IDisposable
             {
                 _notificationManager.Show(new Notification(
                     ClustersLanguageManager.Instance.ClusterListView_AddKubeConfig.CurrentValue()!,
-                    string.Format(ClustersLanguageManager.Instance.ClusterListView_InvalidKubeConfig.CurrentValue()!, path),
+                    string.Format(CultureInfo.CurrentCulture, ClustersLanguageManager.Instance.ClusterListView_InvalidKubeConfig.CurrentValue()!, path),
                     NotificationType.Warning));
                 continue;
             }
@@ -211,7 +208,7 @@ public sealed partial class ClusterListViewModel : ViewModelBase, IDisposable
         ContentDialogSettings settings = new()
         {
             Title = ClustersLanguageManager.Instance.ClusterListView_RemoveKubeConfig.CurrentValue()!,
-            Content = string.Format(ClustersLanguageManager.Instance.ClusterListView_RemoveKubeConfig_Content.CurrentValue()!, path),
+            Content = string.Format(CultureInfo.CurrentCulture, ClustersLanguageManager.Instance.ClusterListView_RemoveKubeConfig_Content.CurrentValue()!, path),
             PrimaryButtonText = ClustersLanguageManager.Instance.ClusterListView_Delete_Primary.CurrentValue()!,
             SecondaryButtonText = ClustersLanguageManager.Instance.ClusterListView_Delete_Secondary.CurrentValue()!,
             DefaultButton = FAContentDialogButton.Secondary

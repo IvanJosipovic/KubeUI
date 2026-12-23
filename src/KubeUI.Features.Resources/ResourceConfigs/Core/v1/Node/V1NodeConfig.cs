@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentAvalonia.UI.Controls;
 using FluentIcons.Common;
 using HanumanInstitute.MvvmDialogs;
@@ -28,7 +29,6 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
                 Key = "instance-type",
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_Instance_Type.CurrentValue()!,
                 Field = x => x?.Metadata?.Labels?.TryGetValue("node.kubernetes.io/instance-type", out var value) == true ? value : string.Empty,
-                WidthMode = DynamicTableViewWidthMode.Cells
             },
             new ResourceListColumn<V1Node, decimal>()
             {
@@ -36,8 +36,7 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_CPU.CurrentValue()!,
                 CustomControl = typeof(MetricsHistoryCPUCellView),
                 Field = x => x?.Status ?.Capacity ?.TryGetValue("cpu", out var value) == true && value != null ? value.ToDecimal() : 0,
-                Display = x => x?.Status?.Capacity?.TryGetValue("cpu", out var value) == true && value != null ? value.ToDecimal().ToString("0.##") + "c" : "0c",
-                WidthMode = DynamicTableViewWidthMode.Header
+                Display = x => x?.Status?.Capacity?.TryGetValue("cpu", out var value) == true && value != null ? value.ToDecimal().ToString("0.##", CultureInfo.CurrentCulture) + "c" : "0c",
             },
             new ResourceListColumn<V1Node, decimal>()
             {
@@ -45,37 +44,32 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_Memory.CurrentValue()!,
                 CustomControl = typeof(MetricsHistoryMemoryCellView),
                 Field = x => x?.Status ?.Capacity ?.TryGetValue("memory", out var value) == true && value != null ? value.ToDecimal() : 0,
-                Display = x => x?.Status?.Capacity?.TryGetValue("memory", out var value) == true && value != null ? (value.ToDecimal() / 1048576 / 1024).ToString("0.##") + "Gi" : "0Gi",
-                WidthMode = DynamicTableViewWidthMode.Header
+                Display = x => x?.Status?.Capacity?.TryGetValue("memory", out var value) == true && value != null ? (value.ToDecimal() / 1048576 / 1024).ToString("0.##", CultureInfo.CurrentCulture) + "Gi" : "0Gi",
             },
             new ResourceListColumn<V1Node, decimal>()
             {
                 Key = "disk",
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_Disk.CurrentValue()!,
                 Field = x => x?.Status ?.Capacity ?.TryGetValue("ephemeral-storage", out var value) == true && value != null ? value.ToDecimal() : 0,
-                Display = x => x?.Status?.Capacity?.TryGetValue("ephemeral-storage", out var value) == true && value != null ? (value.ToDecimal() / 1048576 / 1024).ToString("0.##") + "Gi" : "0Gi",
-                WidthMode = DynamicTableViewWidthMode.Cells
+                Display = x => x?.Status?.Capacity?.TryGetValue("ephemeral-storage", out var value) == true && value != null ? (value.ToDecimal() / 1048576 / 1024).ToString("0.##", CultureInfo.CurrentCulture) + "Gi" : "0Gi",
             },
             new ResourceListColumn<V1Node, string>()
             {
                 Key = "taints",
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_Taints.CurrentValue()!,
                 Field = x => x?.Spec?.Taints is { Count: > 0 } taints ? string.Join(", ", taints.Select(x => $"{x.Key}={x.Effect}")) : "",
-                WidthMode = DynamicTableViewWidthMode.Header
             },
             new ResourceListColumn<V1Node, string>()
             {
                 Key = "version",
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_Version.CurrentValue()!,
                 Field = x => x?.Status?.NodeInfo?.KubeletVersion ?? string.Empty,
-                WidthMode = DynamicTableViewWidthMode.Header
             },
             new ResourceListColumn<V1Node, string>()
             {
                 Key = "status",
                 Name = ResourcesLanguageManager.Instance.V1NodeConfig_Status.CurrentValue()!,
                 Field = x => x?.Status?.Conditions?.FirstOrDefault(x => x.Type == "Ready")?.Reason ?? string.Empty,
-                WidthMode = DynamicTableViewWidthMode.Cells
             },
             AgeColumn(),
         ];
@@ -114,7 +108,7 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
         ContentDialogSettings settings = new()
         {
             Title = ResourcesLanguageManager.Instance.ResourceListView_CordonNode_Title.CurrentValue()!,
-            Content = string.Format(ResourcesLanguageManager.Instance.ResourceListView_CordonNode_Content.CurrentValue()!, items.Count),
+            Content = string.Format(CultureInfo.CurrentCulture, ResourcesLanguageManager.Instance.ResourceListView_CordonNode_Content.CurrentValue()!, items.Count),
             PrimaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_CordonNode_Primary.CurrentValue()!,
             SecondaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_CordonNode_Secondary.CurrentValue()!,
             DefaultButton = FAContentDialogButton.Secondary
@@ -136,7 +130,8 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
             {
                 try
                 {
-                    await Cluster.Runtime.Client.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
+                    // Client is live while this command is executable (CanExecute checks runtime permissions).
+                    await Cluster.Runtime.Client!.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
                 }
                 catch (Exception ex)
                 {
@@ -157,7 +152,7 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
         ContentDialogSettings settings = new()
         {
             Title = ResourcesLanguageManager.Instance.ResourceListView_UnCordonNode_Title.CurrentValue()!,
-            Content = string.Format(ResourcesLanguageManager.Instance.ResourceListView_UnCordonNode_Content.CurrentValue()!, items.Count),
+            Content = string.Format(CultureInfo.CurrentCulture, ResourcesLanguageManager.Instance.ResourceListView_UnCordonNode_Content.CurrentValue()!, items.Count),
             PrimaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_UnCordonNode_Primary.CurrentValue()!,
             SecondaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_UnCordonNode_Secondary.CurrentValue()!,
             DefaultButton = FAContentDialogButton.Secondary
@@ -179,7 +174,8 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
             {
                 try
                 {
-                    await Cluster.Runtime.Client.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
+                    // Client is live while this command is executable (CanExecute checks runtime permissions).
+                    await Cluster.Runtime.Client!.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
                 }
                 catch (Exception ex)
                 {
@@ -200,7 +196,7 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
         ContentDialogSettings settings = new()
         {
             Title = ResourcesLanguageManager.Instance.ResourceListView_DrainNode_Title.CurrentValue()!,
-            Content = string.Format(ResourcesLanguageManager.Instance.ResourceListView_DrainNode_Content.CurrentValue()!, items.Count),
+            Content = string.Format(CultureInfo.CurrentCulture, ResourcesLanguageManager.Instance.ResourceListView_DrainNode_Content.CurrentValue()!, items.Count),
             PrimaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_DrainNode_Primary.CurrentValue()!,
             SecondaryButtonText = ResourcesLanguageManager.Instance.ResourceListView_DrainNode_Secondary.CurrentValue()!,
             DefaultButton = FAContentDialogButton.Secondary
@@ -222,7 +218,8 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
             {
                 try
                 {
-                    await Cluster.Runtime.Client.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
+                    // Client is live while this command is executable (CanExecute checks runtime permissions).
+                    await Cluster.Runtime.Client!.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
 
                     await Cluster.Runtime.SeedResource<V1Pod>(true);
                     var pods = Cluster.Runtime.GetResourceList<V1Pod>();

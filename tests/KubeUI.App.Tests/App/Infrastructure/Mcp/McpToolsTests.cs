@@ -60,7 +60,7 @@ public sealed class McpToolsTests
         var expected = new McpResourcePage(
             [new McpResourceInfo("v1", "Pod", "api", "default", true)],
             "next-page");
-        session.Setup(x => x.ListResourcesAsync("dev", "v1", "Pod", "default", 10))
+        session.Setup(x => x.ListResourcesAsync("dev", "v1", "Pod", "default", 10, It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
         var tools = new McpTools(
             new Mock<IClusterRuntimeCatalog>().Object,
@@ -69,12 +69,33 @@ public sealed class McpToolsTests
             new Mock<ISettingsService>().Object,
             identityAccessor: CreateInternalIdentityAccessor());
 
-        var resources = await tools.ListResources("dev", "v1", "Pod", "default", 10);
+        var resources = await tools.ListResources("dev", "v1", "Pod", "default", 10,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         resources.Resources.ShouldBe([
             new McpResourceInfo("v1", "Pod", "api", "default", true)
         ]);
         resources.NextCursor.ShouldBe("next-page");
+        session.VerifyAll();
+    }
+
+    [Fact]
+    public async Task list_events_rejects_oversized_serialized_output()
+    {
+        var session = new Mock<IMcpClusterSession>(MockBehavior.Strict);
+        session.Setup(x => x.ListEventsAsync(
+                null,
+                null,
+                100,
+                It.IsAny<CancellationToken>(),
+                null))
+            .ReturnsAsync(new McpEventPage(
+                [new Corev1Event { Message = new string('x', 1024 * 1024 + 1) }],
+                null));
+        var tools = CreateTools(session);
+
+        await Should.ThrowAsync<InvalidOperationException>(() => tools.ListEvents());
+
         session.VerifyAll();
     }
 
@@ -103,8 +124,10 @@ public sealed class McpToolsTests
             new Mock<ISettingsService>(MockBehavior.Strict).Object,
             identityAccessor: CreateExternalIdentityAccessor("dev"));
 
-        var page = await tools.ListResources(null, "v1", "Pod", cursor: cursor);
-        var explicitPage = await tools.ListResources("dev", "v1", "Pod", cursor: explicitCursor);
+        var page = await tools.ListResources(null, "v1", "Pod", cursor: cursor,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var explicitPage = await tools.ListResources("dev", "v1", "Pod", cursor: explicitCursor,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         page.ShouldBe(expected);
         explicitPage.ShouldBe(expected);
@@ -218,7 +241,8 @@ public sealed class McpToolsTests
             identityAccessor: CreateExternalIdentityAccessor("dev"));
 
         var discovered = await tools.ListSupportedResources("dev");
-        var events = await tools.ListEvents("dev", "default");
+        var events = await tools.ListEvents("dev", "default",
+            cancellationToken: TestContext.Current.CancellationToken);
 
         discovered.ShouldBe(supportedResources);
         events.Events.ShouldBeEmpty();
@@ -259,7 +283,8 @@ public sealed class McpToolsTests
             .ReturnsAsync(new McpEventPage([kubernetesEvent], null));
         var tools = CreateTools(session);
 
-        var result = await tools.ListEvents("dev", "default");
+        var result = await tools.ListEvents("dev", "default",
+            cancellationToken: TestContext.Current.CancellationToken);
         var json = JsonSerializer.Serialize(result, McpToolJsonSerializationContext.CreateSerializerOptions());
 
         json.ShouldContain("\"reason\":\"FailedScheduling\"");
@@ -307,7 +332,8 @@ public sealed class McpToolsTests
             .ReturnsAsync(expected);
         var tools = CreateTools(session);
 
-        var result = await tools.ListEvents("dev", "default", 10, cursor);
+        var result = await tools.ListEvents("dev", "default", 10, cursor,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         result.ShouldBe(expected);
         session.VerifyAll();
@@ -329,7 +355,8 @@ public sealed class McpToolsTests
             new Mock<ISettingsService>(MockBehavior.Strict).Object,
             identityAccessor: CreateExternalIdentityAccessor("dev"));
 
-        (await tools.ListResources(null, "v1", "Pod")).Resources.ShouldBeEmpty();
+        (await tools.ListResources(null, "v1", "Pod",
+            cancellationToken: TestContext.Current.CancellationToken)).Resources.ShouldBeEmpty();
         catalog.Verify(x => x.GetDefault(), Times.Once);
         session.VerifyAll();
     }
@@ -498,11 +525,12 @@ public sealed class McpToolsTests
         {
             new McpRelatedResourceInfo("apps/v1", "ReplicaSet", "api", "default", "Owner", null)
         };
-        session.Setup(x => x.ListRelatedResourcesAsync("dev", "v1", "Pod", "api", "default", 25))
+        session.Setup(x => x.ListRelatedResourcesAsync("dev", "v1", "Pod", "api", "default", 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
         var tools = CreateTools(session);
 
-        var actual = await tools.ListRelatedResources("dev", "v1", "Pod", "api", "default", 25);
+        var actual = await tools.ListRelatedResources("dev", "v1", "Pod", "api", "default", 25,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         actual.ShouldBe(expected);
         session.VerifyAll();
@@ -515,11 +543,12 @@ public sealed class McpToolsTests
         var expected = new McpResourceGraphInfo(
             [new McpResourceInfo("v1", "Pod", "api", "default", true)],
             [new McpRelatedResourceInfo("apps/v1", "ReplicaSet", "api", "default", "Owner", null)]);
-        session.Setup(x => x.GetResourceGraphAsync("dev", "v1", "Pod", "api", "default", 25))
+        session.Setup(x => x.GetResourceGraphAsync("dev", "v1", "Pod", "api", "default", 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync(expected);
         var tools = CreateTools(session);
 
-        var actual = await tools.GetResourceGraph("dev", "v1", "Pod", "api", "default", 25);
+        var actual = await tools.GetResourceGraph("dev", "v1", "Pod", "api", "default", 25,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         actual.ShouldBe(expected);
         session.VerifyAll();
@@ -583,6 +612,143 @@ public sealed class McpToolsTests
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [AvaloniaFact]
+    public async Task resource_yaml_streaming_stops_at_the_output_limit()
+    {
+        var configMap = new V1ConfigMap
+        {
+            Metadata = new V1ObjectMeta { Name = "large-config", NamespaceProperty = "default" },
+            Data = new Dictionary<string, string> { ["value"] = "small" }
+        };
+        using var workspace = await Application.Current.CreateClusterAsync(
+            config => config.Resources = [configMap]);
+        var services = Application.Current.GetTestServices();
+        var serializer = new Mock<IKubernetesYamlSerializer>(MockBehavior.Strict);
+        serializer.Setup(value => value.Serialize(It.IsAny<object>(), It.IsAny<TextWriter>()))
+            .Callback((object _, TextWriter writer) =>
+            {
+                var chunk = new string('x', 4096);
+                for (var index = 0; index < 256; index++)
+                {
+                    writer.Write(chunk);
+                }
+
+                writer.Write('x');
+            });
+        var identityAccessor = services.GetRequiredService<McpRequestIdentityAccessor>();
+        var tools = new McpTools(
+            services.GetRequiredService<IClusterRuntimeCatalog>(),
+            services.GetRequiredService<IMcpClusterSession>(),
+            serializer.Object,
+            services.GetRequiredService<ISettingsService>(),
+            identityAccessor: identityAccessor);
+        using var identity = identityAccessor.Enter(new McpClientIdentity(
+            "test", "MCP bounded YAML test", true, new HashSet<string>(StringComparer.Ordinal)));
+
+        await Should.ThrowAsync<McpToolOutputLimitExceededException>(() => tools.GetResourceYaml(
+            workspace.Runtime.Name, "v1", "ConfigMap", "large-config", "default"));
+
+        serializer.Verify(value => value.Serialize(It.IsAny<object>(), It.IsAny<TextWriter>()), Times.Once);
+        serializer.Verify(value => value.Serialize(It.IsAny<object>()), Times.Never);
+    }
+
+    [AvaloniaFact]
+    public async Task resource_yaml_streaming_counts_utf8_bytes_at_and_over_the_output_limit()
+    {
+        const int outputLimit = 1024 * 1024;
+        var configMap = new V1ConfigMap
+        {
+            Metadata = new V1ObjectMeta { Name = "utf8-config", NamespaceProperty = "default" },
+            Data = new Dictionary<string, string> { ["value"] = "small" }
+        };
+        using var workspace = await Application.Current.CreateClusterAsync(
+            config => config.Resources = [configMap]);
+        var services = Application.Current.GetTestServices();
+        var serializer = new Mock<IKubernetesYamlSerializer>(MockBehavior.Strict);
+        Action<TextWriter> writeOutput = _ => { };
+        serializer.Setup(value => value.Serialize(It.IsAny<object>(), It.IsAny<TextWriter>()))
+            .Callback((object _, TextWriter writer) => writeOutput(writer));
+        var identityAccessor = services.GetRequiredService<McpRequestIdentityAccessor>();
+        var tools = new McpTools(
+            services.GetRequiredService<IClusterRuntimeCatalog>(),
+            services.GetRequiredService<IMcpClusterSession>(),
+            serializer.Object,
+            services.GetRequiredService<ISettingsService>(),
+            identityAccessor: identityAccessor);
+        using var identity = identityAccessor.Enter(new McpClientIdentity(
+            "test", "MCP UTF-8 boundary test", true, new HashSet<string>(StringComparer.Ordinal)));
+
+        var cases = new (string Name, Action<TextWriter> ExactLimit, Action<TextWriter> OverLimit)[]
+        {
+            (
+                "two-byte character",
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 2));
+                    writer.Write('\u00E9');
+                },
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 2));
+                    writer.Write('\u00E9');
+                    writer.Write('x');
+                }),
+            (
+                "three-byte character",
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 3));
+                    writer.Write('\u20AC');
+                },
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 3));
+                    writer.Write('\u20AC');
+                    writer.Write('x');
+                }),
+            (
+                "surrogate pair split across writes",
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 4));
+                    writer.Write('\uD83D');
+                    writer.Write('\uDE00');
+                },
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 4));
+                    writer.Write('\uD83D');
+                    writer.Write('\uDE00');
+                    writer.Write('x');
+                }),
+            (
+                "unmatched trailing high surrogate",
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 3));
+                    writer.Write('\uD83D');
+                },
+                writer =>
+                {
+                    writer.Write(new string('x', outputLimit - 2));
+                    writer.Write('\uD83D');
+                })
+        };
+
+        foreach (var testCase in cases)
+        {
+            writeOutput = testCase.ExactLimit;
+            var result = await tools.GetResourceYaml(
+                workspace.Runtime.Name, "v1", "ConfigMap", "utf8-config", "default");
+
+            Encoding.UTF8.GetByteCount(result).ShouldBe(outputLimit, testCase.Name);
+
+            writeOutput = testCase.OverLimit;
+            await Should.ThrowAsync<McpToolOutputLimitExceededException>(() => tools.GetResourceYaml(
+                workspace.Runtime.Name, "v1", "ConfigMap", "utf8-config", "default"));
+        }
+    }
+
     [Fact]
     public async Task pod_logs_propagates_cancellation_from_log_request()
     {
@@ -614,7 +780,8 @@ public sealed class McpToolsTests
         }
         else
         {
-            (await tools.GetPodLogs("dev", "default", "api")).ShouldBe(new string('x', byteCount));
+            (await tools.GetPodLogs("dev", "default", "api",
+                cancellationToken: TestContext.Current.CancellationToken)).ShouldBe(new string('x', byteCount));
         }
     }
 

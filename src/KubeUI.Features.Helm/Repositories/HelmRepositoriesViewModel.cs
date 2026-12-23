@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using Avalonia.Controls.Selection;
 using Avalonia.Threading;
 using DynamicData;
@@ -59,8 +60,8 @@ public sealed partial class HelmRepositoriesViewModel : ViewModelBase, IInitiali
             _repositories,
             static repository => repository.Name,
             [
-                CreateColumn("name", HelmLanguageManager.Instance.HelmRepositoriesView_Name.CurrentValue()!, static repository => repository.Name, DynamicTableViewWidthMode.Star, 1),
-                CreateColumn("url", HelmLanguageManager.Instance.HelmRepositoriesView_Url.CurrentValue()!, static repository => repository.Url, DynamicTableViewWidthMode.Star, 2)
+                CreateColumn("name", HelmLanguageManager.Instance.HelmRepositoriesView_Name.CurrentValue()!, static repository => repository.Name, 1),
+                CreateColumn("url", HelmLanguageManager.Instance.HelmRepositoriesView_Url.CurrentValue()!, static repository => repository.Url, 2)
             ],
             options: new DynamicTableViewSourceOptions { SelectionIdentityMode = DynamicTableViewSelectionIdentityMode.Key });
         _tableSource.SelectionModel.SingleSelect = true;
@@ -146,7 +147,7 @@ public sealed partial class HelmRepositoriesViewModel : ViewModelBase, IInitiali
         var result = await _dialogService.ShowContentDialogAsync(this, new ContentDialogSettings
         {
             Title = HelmLanguageManager.Instance.HelmRepositoriesView_DeleteTitle.CurrentValue()!,
-            Content = string.Format(HelmLanguageManager.Instance.HelmRepositoriesView_DeleteContent.CurrentValue()!, repository.Name),
+            Content = string.Format(CultureInfo.CurrentCulture, HelmLanguageManager.Instance.HelmRepositoriesView_DeleteContent.CurrentValue()!, repository.Name),
             PrimaryButtonText = HelmLanguageManager.Instance.HelmRepositoriesView_Delete.CurrentValue()!,
             SecondaryButtonText = FoundationLanguageManager.Instance.Shared_Cancel.CurrentValue()!,
             DefaultButton = FAContentDialogButton.Secondary
@@ -219,12 +220,10 @@ public sealed partial class HelmRepositoriesViewModel : ViewModelBase, IInitiali
         string key,
         string header,
         Func<HelmRepository, TValue> selector,
-        DynamicTableViewWidthMode widthMode,
         double width)
     {
         var column = DynamicTableViewColumn<HelmRepository>.Create(key, header, selector);
-        column.WidthMode = widthMode;
-        column.Width = width;
+        column.Width = new GridLength(width, GridUnitType.Star);
         return column;
     }
 

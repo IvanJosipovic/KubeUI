@@ -1,15 +1,15 @@
+using System.Globalization;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using k8s.Models;
 using KubeUI.App.Tests.Infra;
 using KubeUI.Features.Cilium.Hubble;
-using KubeUI.Features.Cilium.Hubble;
 using KubeUI.Testing.Utilities;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shouldly;
-using SvcSystems.Avalonia.DynamicTableView;
 
 namespace KubeUI.Features.Cilium.Tests.Hubble;
 
@@ -23,8 +23,8 @@ public sealed class FlowListViewModelTests
             Mock.Of<IHubbleConnectionFactory>());
         viewModel.OnFlowsReceived(
         [
-            Flow("selected-flow", DateTime.Parse("2026-10-23T10:00:02Z")),
-            Flow("other-flow", DateTime.Parse("2026-10-23T10:00:01Z"))
+            Flow("selected-flow", DateTime.Parse("2026-10-23T10:00:02Z", CultureInfo.InvariantCulture)),
+            Flow("other-flow", DateTime.Parse("2026-10-23T10:00:01Z", CultureInfo.InvariantCulture))
         ]);
 
         await TestWait.UntilAsync(
@@ -33,7 +33,10 @@ public sealed class FlowListViewModelTests
             cancellationToken: TestContext.Current.CancellationToken,
             beforePoll: () => Dispatcher.UIThread.RunJobs());
 
-        viewModel.SelectionModel.Select(0);
+        var items = viewModel.TableSource.Items.Cast<FlowViewModel>().ToArray();
+        var selectedIndex = Array.FindIndex(items, static flow => flow.Uuid == "selected-flow");
+        selectedIndex.ShouldBeGreaterThanOrEqualTo(0);
+        viewModel.SelectionModel.Select(selectedIndex);
         viewModel.CaptureSelectionState();
         viewModel.SelectionModel.Clear();
         viewModel.RestoreSelectionState();
@@ -53,9 +56,9 @@ public sealed class FlowListViewModelTests
 
         await Task.Run(() => viewModel.OnFlowsReceived(
         [
-            Flow("middle", DateTimeOffset.Parse("2026-10-23T10:00:02Z").UtcDateTime),
-            Flow("oldest", DateTimeOffset.Parse("2026-10-23T10:00:01Z").UtcDateTime),
-            Flow("newest", DateTimeOffset.Parse("2026-10-23T10:00:03Z").UtcDateTime)
+            Flow("middle", DateTimeOffset.Parse("2026-10-23T10:00:02Z", CultureInfo.InvariantCulture).UtcDateTime),
+            Flow("oldest", DateTimeOffset.Parse("2026-10-23T10:00:01Z", CultureInfo.InvariantCulture).UtcDateTime),
+            Flow("newest", DateTimeOffset.Parse("2026-10-23T10:00:03Z", CultureInfo.InvariantCulture).UtcDateTime)
         ]), TestContext.Current.CancellationToken);
 
         await TestWait.UntilAsync(
@@ -82,9 +85,9 @@ public sealed class FlowListViewModelTests
         viewModel.MaxFlows = 3;
         viewModel.OnFlowsReceived(
         [
-            Flow("old-forwarded", DateTime.Parse("2026-10-23T10:00:01Z")),
-            Flow("dropped-one", DateTime.Parse("2026-10-23T10:00:02Z"), verdict: FlowVerdict.Dropped),
-            Flow("dropped-two", DateTime.Parse("2026-10-23T10:00:03Z"), verdict: FlowVerdict.Dropped)
+            Flow("old-forwarded", DateTime.Parse("2026-10-23T10:00:01Z", CultureInfo.InvariantCulture)),
+            Flow("dropped-one", DateTime.Parse("2026-10-23T10:00:02Z", CultureInfo.InvariantCulture), verdict: FlowVerdict.Dropped),
+            Flow("dropped-two", DateTime.Parse("2026-10-23T10:00:03Z", CultureInfo.InvariantCulture), verdict: FlowVerdict.Dropped)
         ]);
 
         await TestWait.UntilAsync(
@@ -103,10 +106,10 @@ public sealed class FlowListViewModelTests
 
         viewModel.OnFlowsReceived(
         [
-            Flow("new-forwarded-one", DateTime.Parse("2026-10-23T10:00:04Z")),
-            Flow("new-forwarded-two", DateTime.Parse("2026-10-23T10:00:05Z")),
-            Flow("new-forwarded-three", DateTime.Parse("2026-10-23T10:00:06Z")),
-            Flow("dropped-three", DateTime.Parse("2026-10-23T10:00:07Z"), verdict: FlowVerdict.Dropped)
+            Flow("new-forwarded-one", DateTime.Parse("2026-10-23T10:00:04Z", CultureInfo.InvariantCulture)),
+            Flow("new-forwarded-two", DateTime.Parse("2026-10-23T10:00:05Z", CultureInfo.InvariantCulture)),
+            Flow("new-forwarded-three", DateTime.Parse("2026-10-23T10:00:06Z", CultureInfo.InvariantCulture)),
+            Flow("dropped-three", DateTime.Parse("2026-10-23T10:00:07Z", CultureInfo.InvariantCulture), verdict: FlowVerdict.Dropped)
         ]);
 
         await TestWait.UntilAsync(
@@ -176,20 +179,19 @@ public sealed class FlowListViewModelTests
     }
 
     [Fact]
-    public void Endpoint_columns_use_equal_star_widths_and_basic_string_columns_use_auto_width()
+    public void Endpoint_columns_use_default_width_and_basic_string_columns_use_auto_width()
     {
         var columns = FlowListViewModel.CreateColumns();
 
         var source = columns.Single(static column => column.Key == "Source");
         var destination = columns.Single(static column => column.Key == "Destination");
 
-        source.WidthMode.ShouldBe(DynamicTableViewWidthMode.Star);
-        source.Width.ShouldBe(1.0);
-        destination.WidthMode.ShouldBe(DynamicTableViewWidthMode.Star);
+        source.Width.ShouldBe(GridLength.Auto);
+        destination.Width.ShouldBe(GridLength.Auto);
         destination.Width.ShouldBe(source.Width);
-        columns.Single(static column => column.Key == "Protocol").WidthMode.ShouldBe(DynamicTableViewWidthMode.Auto);
-        columns.Single(static column => column.Key == "Latency").WidthMode.ShouldBe(DynamicTableViewWidthMode.Auto);
-        columns.Single(static column => column.Key == "PolicyName").WidthMode.ShouldBe(DynamicTableViewWidthMode.Auto);
+        columns.Single(static column => column.Key == "Protocol").Width.ShouldBe(GridLength.Auto);
+        columns.Single(static column => column.Key == "Latency").Width.ShouldBe(GridLength.Auto);
+        columns.Single(static column => column.Key == "PolicyName").Width.ShouldBe(GridLength.Auto);
     }
 
     [AvaloniaFact]

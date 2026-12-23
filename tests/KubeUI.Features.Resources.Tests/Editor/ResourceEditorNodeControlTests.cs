@@ -250,7 +250,7 @@ public sealed class ResourceEditorNodeControlTests
         var labelsSection = FindNodeControl(control, labels).Content.ShouldBeOfType<Border>()
             .Child.ShouldBeOfType<ExpandableSection>();
         DataValidationErrors.GetHasErrors(labelsSection).ShouldBeTrue();
-        DataValidationErrors.GetErrors(labelsSection).ShouldContain("labels: Key already exists.");
+        DataValidationErrors.GetErrors(labelsSection).ShouldNotBeNull().ShouldContain("labels: Key already exists.");
     }
 
     [AvaloniaFact]

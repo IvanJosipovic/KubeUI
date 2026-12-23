@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Avalonia.Markup.Declarative;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -19,6 +18,7 @@ using KubeUI.Features.Resources.Icons;
 using KubeUI.Features.Resources.Visualization;
 using KubeUI.Kubernetes.Resources.Relationships;
 using Shouldly;
+using SVCSystems.Avalonia.CSharpUI;
 
 namespace KubeUI.Features.Resources.Tests.Visualization;
 
@@ -588,6 +588,7 @@ public sealed class ResourceGraphControlTests
 
         var factory = Application.Current.GetRequiredTestService<IFactory>();
         var layout = factory.CreateLayout();
+        layout.ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents");
         documents.ShouldNotBeNull();
@@ -600,7 +601,7 @@ public sealed class ResourceGraphControlTests
         await WaitForAsync(() => firstView.Graph!.Resources.Any(resource => resource.Name() == pod.Name()));
 
         factory.CloseDockable(firstView);
-        documents.VisibleDockables.ShouldNotContain(firstView);
+        documents.VisibleDockables.ShouldNotBeNull().ShouldNotContain(firstView);
 
         var reopenedView = Application.Current.GetRequiredTestService<VisualizationViewModel>();
         reopenedView.Initialize(cluster);
@@ -1258,7 +1259,7 @@ public sealed class ResourceGraphControlTests
         await cluster.Runtime.DeleteAsync(intermediate, TestContext.Current.CancellationToken);
 
         await WaitForAsync(() => viewModel.Graph!.Relationships.Contains(direct));
-        viewModel.Graph.Resources.ShouldNotContain(resource => resource.Name() == intermediate.Name());
+        viewModel.Graph.ShouldNotBeNull().Resources.ShouldNotContain(resource => resource.Name() == intermediate.Name());
         builder.BuildCount.ShouldBeGreaterThan(1);
     }
 
@@ -1560,6 +1561,7 @@ public sealed class ResourceGraphControlTests
         var cluster = await Application.Current.CreateClusterAsync(config => config.Type = backend);
         cluster.SelectedNamespaces.Add(new V1Namespace { Metadata = new() { Name = "default" } });
         await cluster.Runtime.AddOrUpdateResource(new V1Namespace { Metadata = new() { Name = "other" } });
+        await WaitForAsync(() => cluster.Runtime.Namespaces.Any(item => item.Name() == "other"));
         var builder = new BuildCaptureRelationshipBuilder();
         using VisualizationViewModel viewModel = new(builder);
 
@@ -1668,6 +1670,7 @@ public sealed class ResourceGraphControlTests
         using VisualizationViewModel viewModel = new(builder);
         viewModel.Initialize(cluster);
         await builder.WaitForInitialBuildAsync();
+        await WaitForAsync(() => !viewModel.IsRebuildPendingOrRunning);
 
         await cluster.Runtime.AddOrUpdateResource(CreatePodForApi("pending"));
         await builder.WaitForAdditionStartedAsync();
@@ -1891,10 +1894,14 @@ public sealed class ResourceGraphControlTests
         await cluster.Runtime.SeedResource<V1Pod>(true);
         viewModel.Initialize(cluster);
         await builder.WaitForBuildAsync(1);
+        await WaitForAsync(() => !viewModel.IsRebuildPendingOrRunning);
+        var fullBuildCount = builder.BuildCount;
 
         var background = CreatePod("background");
         background.Metadata.Uid = null;
         await cluster.Runtime.AddOrUpdateResource(background);
+        await builder.WaitForAdditionAsync();
+        builder.BuildCount.ShouldBe(fullBuildCount);
         await TestWait.UntilAsync(
             () => cluster.Runtime.GetResource<V1Pod>("default", "background") is not null,
             TimeSpan.FromSeconds(5),
@@ -1919,9 +1926,6 @@ public sealed class ResourceGraphControlTests
             () => cluster.Runtime.GetResource<V1Pod>("default", "background")?.Metadata.Labels?.ContainsKey("updated") == true,
             TimeSpan.FromSeconds(15),
             cancellationToken: TestContext.Current.CancellationToken);
-
-        var fullBuildCount = builder.BuildCount;
-        await builder.WaitForAdditionAsync();
 
         builder.BuildCount.ShouldBe(fullBuildCount);
     }
@@ -2291,10 +2295,12 @@ public sealed class ResourceGraphControlTests
             await WaitForAsync(() => control.Area.VertexList.Count == initialPods.Count);
 
             control.Graph = new ResourceRelationshipGraph(expandedPods, []);
-            await WaitForAsync(() => control.Area.VertexList.Count == expandedPods.Count);
+            // This test intentionally builds 520 GraphX vertex controls; on a loaded CI
+            // machine the dispatcher can take well over 30s to finish the layout.
+            await WaitForAsync(() => control.Area.VertexList.Count == expandedPods.Count, timeoutMs: 60_000);
 
             control.Dispose();
-            await WaitForAsync(() => control.Area.IsDisposed);
+            await WaitForAsync(() => control.Area.IsDisposed, timeoutMs: 60_000);
         }
         finally
         {
@@ -2673,7 +2679,7 @@ public sealed class ResourceGraphControlTests
             while (!_initialBuild.Task.IsCompleted)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await TestApplicationExtensions.WaitForUiAsync();
+                await TestApplicationExtensions.WaitForUiAsync(cancellationToken);
                 if (DateTime.UtcNow >= deadline)
                 {
                     throw new TimeoutException("Timed out waiting for the initial visualization build.");

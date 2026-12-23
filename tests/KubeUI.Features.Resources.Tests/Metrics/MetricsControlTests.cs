@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -249,13 +250,13 @@ public sealed class MetricsControlTests
     }
 
     [AvaloniaFact]
-    public void metric_series_keep_the_default_z_order()
+    public void metric_series_z_order_follows_panel_order()
     {
         using var panel = new MetricPanelViewModel { Title = "CPU" };
         panel.MergeSeries(
         [
-            new MetricSeriesSnapshot("Usage", [new DateTimePoint(DateTime.UtcNow, 0.1)]),
             new MetricSeriesSnapshot("Requests", [new DateTimePoint(DateTime.UtcNow, 0.2)]),
+            new MetricSeriesSnapshot("Usage", [new DateTimePoint(DateTime.UtcNow, 0.1)]),
             new MetricSeriesSnapshot("Limits", [new DateTimePoint(DateTime.UtcNow, 0.3)]),
         ]);
 
@@ -264,8 +265,23 @@ public sealed class MetricsControlTests
         var requests = series.Single(item => item.Name == ResourcesLanguageManager.Instance.Shared_Requests.CurrentValue()!);
         var limits = series.Single(item => item.Name == ResourcesLanguageManager.Instance.Shared_Limits.CurrentValue()!);
 
-        usage.ZIndex.ShouldBe(requests.ZIndex);
-        usage.ZIndex.ShouldBe(limits.ZIndex);
+        requests.ZIndex.ShouldBeLessThan(usage.ZIndex);
+        usage.ZIndex.ShouldBeLessThan(limits.ZIndex);
+
+        panel.MergeSeries(
+        [
+            new MetricSeriesSnapshot("Usage", [new DateTimePoint(DateTime.UtcNow, 0.4)]),
+        ],
+        preserveMissing: true);
+
+        var mergedSeries = panel.Series.OfType<StepLineSeries<DateTimePoint>>().ToArray();
+        mergedSeries.Select(static item => item.Name).ShouldBe(
+        [
+            ResourcesLanguageManager.Instance.Shared_Usage.CurrentValue()!,
+            ResourcesLanguageManager.Instance.Shared_Requests.CurrentValue()!,
+            ResourcesLanguageManager.Instance.Shared_Limits.CurrentValue()!,
+        ]);
+        mergedSeries.Select(static item => item.ZIndex).ShouldBe([1, 2, 3]);
     }
 
     [AvaloniaFact]
@@ -499,7 +515,7 @@ public sealed class MetricsControlTests
     [AvaloniaFact]
     public async Task metrics_control_renders_prometheus_series_and_preserves_sample_dates()
     {
-        var firstTimestamp = DateTimeOffset.Parse("2026-01-02T03:04:05+00:00");
+        var firstTimestamp = DateTimeOffset.Parse("2026-01-02T03:04:05+00:00", CultureInfo.InvariantCulture);
         var queryClient = new FakePrometheusQueryClient();
         var successResponse = CreateSuccessResponse(firstTimestamp, 1.25, 2.5);
         queryClient.ResponseFactory = query => query.Contains("container_cpu_usage_seconds_total", StringComparison.Ordinal)
@@ -539,7 +555,7 @@ public sealed class MetricsControlTests
     public async Task node_properties_metrics_request_is_scoped_to_selected_node()
     {
         var queryClient = new FakePrometheusQueryClient();
-        var timestamp = DateTimeOffset.Parse("2026-01-02T03:04:05+00:00");
+        var timestamp = DateTimeOffset.Parse("2026-01-02T03:04:05+00:00", CultureInfo.InvariantCulture);
         queryClient.ResponseFactory = query => query switch
         {
             var value when value.Contains("node_cpu_seconds_total", StringComparison.Ordinal) => CreateNodeSuccessResponse(timestamp, "instance", "node-a"),
@@ -575,7 +591,7 @@ public sealed class MetricsControlTests
     public async Task resource_snapshot_update_does_not_queue_an_immediate_metrics_refresh()
     {
         var queryClient = new FakePrometheusQueryClient();
-        var timestamp = DateTimeOffset.Parse("2026-01-02T03:04:05+00:00");
+        var timestamp = DateTimeOffset.Parse("2026-01-02T03:04:05+00:00", CultureInfo.InvariantCulture);
         queryClient.ResponseFactory = query => query switch
         {
             var value when value.Contains("node_cpu_seconds_total", StringComparison.Ordinal) => CreateNodeSuccessResponse(timestamp, "instance", "node-a"),
@@ -675,7 +691,7 @@ public sealed class MetricsControlTests
     public async Task metrics_control_orders_series_by_name_and_draws_usage_above_requests()
     {
         var queryClient = new FakePrometheusQueryClient();
-        var successResponse = CreateSuccessResponse(DateTimeOffset.Parse("2026-01-02T03:04:05+00:00"), 1.25, 2.5);
+        var successResponse = CreateSuccessResponse(DateTimeOffset.Parse("2026-01-02T03:04:05+00:00", CultureInfo.InvariantCulture), 1.25, 2.5);
         queryClient.ResponseFactory = query => query.Contains("container_cpu_usage_seconds_total", StringComparison.Ordinal)
             || query.Contains("kube_pod_container_resource_requests", StringComparison.Ordinal)
             ? successResponse
@@ -713,21 +729,11 @@ public sealed class MetricsControlTests
         var usageSeries = control.SelectedPanel.Series
             .OfType<StepLineSeries<DateTimePoint>>()
             .Single(series => series.Name == ResourcesLanguageManager.Instance.Shared_Usage.CurrentValue()!);
-        usageSeries.ZIndex.ShouldBe(requestSeries.ZIndex);
+        usageSeries.ZIndex.ShouldBeGreaterThan(requestSeries.ZIndex);
         usageSeries.Fill.ShouldNotBeNull();
         requestSeries.Fill.ShouldNotBeNull();
         usageSeries.Stroke.ShouldNotBeNull();
         requestSeries.Stroke.ShouldNotBeNull();
-
-        await TestWait.UntilAsync(
-            () => usageSeries.Fill!.ZIndex > requestSeries.Fill!.ZIndex
-                && usageSeries.Stroke!.ZIndex > requestSeries.Stroke!.ZIndex,
-            5000,
-            TestContext.Current.CancellationToken,
-            beforePoll: () => Dispatcher.UIThread.RunJobs());
-
-        usageSeries.Fill!.ZIndex.ShouldBeGreaterThan(requestSeries.Fill!.ZIndex);
-        usageSeries.Stroke!.ZIndex.ShouldBeGreaterThan(requestSeries.Stroke!.ZIndex);
     }
 
     [AvaloniaFact]

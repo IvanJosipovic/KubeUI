@@ -1,5 +1,4 @@
 using KubeUI.Features.Cilium.Hubble;
-using KubeUI.Features.Cilium.Hubble;
 using KubeUI.Features.Cilium.Hubble.Models;
 using Shouldly;
 
@@ -28,7 +27,6 @@ public sealed class HubbleModelTests
     }
 
     [Fact]
-    [Obsolete]
     public void Flow_mapper_reads_layer_seven_latency()
     {
         var flow = new Flow
@@ -40,7 +38,6 @@ public sealed class HubbleModelTests
     }
 
     [Fact]
-    [Obsolete]
     public void Flow_mapper_reads_source_and_destination_services()
     {
         var flow = new Flow
@@ -63,8 +60,9 @@ public sealed class HubbleModelTests
         var builder = new ServiceMapGraphBuilder();
         builder.AddFlow(Flow("old", timestamp: DateTime.UtcNow.AddMinutes(-10)));
 
-        builder.Build(TimeSpan.FromMinutes(15), namespaces: ["team-a", "team-b"]).EdgeCount.ShouldBe(1);
-        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]).EdgeCount.ShouldBe(0);
+        builder.Build(TimeSpan.FromMinutes(15), namespaces: ["team-a", "team-b"],
+            cancellationToken: TestContext.Current.CancellationToken).EdgeCount.ShouldBe(1);
+        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken).EdgeCount.ShouldBe(0);
     }
 
     [Fact]
@@ -73,8 +71,8 @@ public sealed class HubbleModelTests
         var builder = new ServiceMapGraphBuilder();
         builder.AddFlow(Flow("scoped"));
 
-        builder.Build(TimeSpan.FromMinutes(5)).NodeCount.ShouldBe(0);
-        builder.GetFlows(TimeSpan.FromMinutes(5)).ShouldBeEmpty();
+        builder.Build(TimeSpan.FromMinutes(5), cancellationToken: TestContext.Current.CancellationToken).NodeCount.ShouldBe(0);
+        builder.GetFlows(TimeSpan.FromMinutes(5), cancellationToken: TestContext.Current.CancellationToken).ShouldBeEmpty();
     }
 
     [Fact]
@@ -85,14 +83,15 @@ public sealed class HubbleModelTests
         flow.SourceWorkload = "client";
         flow.SourceWorkloadKind = "Deployment";
         builder.AddFlow(flow);
-        var node = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a"]).Nodes.Single(candidate => candidate.Name == "client");
+        var node = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a"], cancellationToken: TestContext.Current.CancellationToken).Nodes.Single(candidate => candidate.Name == "client");
 
         builder.GetFlowsForNode(
                 node,
                 TimeSpan.FromMinutes(5),
                 aggregateByNamespace: false,
                 showOnlyErrors: false,
-                namespaces: ["team-a"])
+                namespaces: ["team-a"],
+                cancellationToken: TestContext.Current.CancellationToken)
             .ShouldContain(flow);
     }
 
@@ -102,7 +101,7 @@ public sealed class HubbleModelTests
         var builder = new ServiceMapGraphBuilder();
         builder.AddFlow(Flow("pod-kind"));
 
-        var pod = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"])
+        var pod = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken)
             .Nodes.Single(node => node.Id == "team-a/client");
 
         pod.WorkloadType.ShouldBe("Pod");
@@ -116,7 +115,8 @@ public sealed class HubbleModelTests
         builder.AddFlow(Flow("error", FlowVerdict.Error));
         builder.AddFlow(Flow("forward", FlowVerdict.Forwarded));
 
-        var graph = builder.Build(TimeSpan.FromMinutes(5), showOnlyErrors: true, namespaces: ["team-a", "team-b"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), showOnlyErrors: true, namespaces: ["team-a", "team-b"],
+            cancellationToken: TestContext.Current.CancellationToken);
 
         graph.EdgeCount.ShouldBe(1);
         graph.Edges[0].FlowCount.ShouldBe(2);
@@ -138,7 +138,7 @@ public sealed class HubbleModelTests
         builder.AddFlow(first);
         builder.AddFlow(second);
 
-        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]).NodeCount.ShouldBe(3);
+        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken).NodeCount.ShouldBe(3);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class HubbleModelTests
         builder.AddFlow(second);
         builder.AddFlow(third);
 
-        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken);
 
         graph.NodeCount.ShouldBe(2);
         graph.EdgeCount.ShouldBe(1);
@@ -197,7 +197,6 @@ public sealed class HubbleModelTests
     }
 
     [Fact]
-    [Obsolete]
     public void Flow_mapper_keeps_endpoint_dns_names_and_world_identity_for_service_map()
     {
         var flow = new Flow
@@ -213,8 +212,7 @@ public sealed class HubbleModelTests
     }
 
     [Fact]
-    [Obsolete]
-    public void Flow_mapper_includes_kafka_protocol_in_service_map_access_points()
+    public void Flow_mapper_ignores_deprecated_kafka_protocol_in_service_map_access_points()
     {
         var flow = new Flow
         {
@@ -222,22 +220,60 @@ public sealed class HubbleModelTests
             Source = new Endpoint { Namespace = "team-a", PodName = "client" },
             Destination = new Endpoint { Namespace = "team-b", PodName = "broker" },
             L4 = new Layer4 { TCP = new TCP { SourcePort = 53000, DestinationPort = 9092 } },
-            L7 = new Layer7 { Kafka = new Kafka() },
+            // Layer7 field 102 is the deprecated Kafka message.
+            L7 = Layer7.Parser.ParseFrom(new byte[] { 0xb2, 0x06, 0x00 }),
         };
 
         var mappedFlow = new FlowViewModel(flow);
-        mappedFlow.ApplicationProtocol.ShouldBe("Kafka");
+        mappedFlow.ApplicationProtocol.ShouldBeNull();
 
         var builder = new ServiceMapGraphBuilder();
         builder.AddFlow(mappedFlow);
-        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken);
 
         graph.Nodes.Single(node => node.Name == "broker").AccessPoints
-            .Single().ApplicationProtocols.ShouldBe(["Kafka"]);
+            .Single().ApplicationProtocols.ShouldBeEmpty();
     }
 
     [Fact]
-    [Obsolete]
+    public void Flow_mapper_clears_previous_protocol_for_unrecognized_layer_seven_record()
+    {
+        var viewModel = new FlowViewModel(new Flow { L7 = new Layer7 { Http = new HTTP() } });
+        viewModel.ApplicationProtocol.ShouldBe("HTTP");
+
+        viewModel.UpdateFrom(new Flow { L7 = Layer7.Parser.ParseFrom(new byte[] { 0xb2, 0x06, 0x00 }) });
+
+        viewModel.ApplicationProtocol.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("DNS")]
+    [InlineData("HTTP")]
+    public void Flow_mapper_includes_supported_protocol_in_service_map_access_points(string protocol)
+    {
+        var layer7 = protocol == "DNS"
+            ? new Layer7 { Dns = new DNS() }
+            : new Layer7 { Http = new HTTP() };
+        var flow = new Flow
+        {
+            Time = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTime(DateTime.UtcNow),
+            Source = new Endpoint { Namespace = "team-a", PodName = "client" },
+            Destination = new Endpoint { Namespace = "team-b", PodName = "server" },
+            L4 = new Layer4 { TCP = new TCP { DestinationPort = 8080 } },
+            L7 = layer7
+        };
+        var mappedFlow = new FlowViewModel(flow);
+        mappedFlow.ApplicationProtocol.ShouldBe(protocol);
+
+        var builder = new ServiceMapGraphBuilder();
+        builder.AddFlow(mappedFlow);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken);
+
+        graph.Nodes.Single(node => node.Name == "server").AccessPoints
+            .Single().ApplicationProtocols.ShouldBe([protocol]);
+    }
+
+    [Fact]
     public void Service_map_access_points_use_mapped_destination_port_not_source_port()
     {
         var flow = new Flow
@@ -257,7 +293,7 @@ public sealed class HubbleModelTests
 
         var builder = new ServiceMapGraphBuilder();
         builder.AddFlow(mappedFlow);
-        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken);
 
         graph.Nodes.Single(node => node.Name == "dns").AccessPoints
             .Select(accessPoint => accessPoint.Port)
@@ -276,7 +312,7 @@ public sealed class HubbleModelTests
         var builder = new ServiceMapGraphBuilder();
         builder.AddFlow(flow);
 
-        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a"], cancellationToken: TestContext.Current.CancellationToken);
 
         var external = graph.Nodes.Single(node => node.Name == "api.example.com");
         external.AccessPoints.Select(accessPoint => (accessPoint.Protocol, accessPoint.Port))
@@ -307,7 +343,7 @@ public sealed class HubbleModelTests
         builder.AddFlow(ingress);
         builder.AddFlow(reply);
 
-        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken);
 
         graph.Nodes.Single(node => node.Name == "server").AccessPoints
             .Select(accessPoint => accessPoint.Port)
@@ -320,7 +356,8 @@ public sealed class HubbleModelTests
                 TimeSpan.FromMinutes(5),
                 aggregateByNamespace: false,
                 showOnlyErrors: false,
-                namespaces: ["team-a", "team-b"])
+                namespaces: ["team-a", "team-b"],
+                cancellationToken: TestContext.Current.CancellationToken)
             .ShouldNotContain(reply);
     }
 
@@ -335,7 +372,7 @@ public sealed class HubbleModelTests
         flow.DestinationServiceNamespace = "team-b";
         builder.AddFlow(flow);
 
-        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken);
 
         graph.Nodes.Select(node => node.Id).ShouldContain("service/team-a/frontend");
         graph.Nodes.Select(node => node.Id).ShouldContain("service/team-b/backend");
@@ -363,7 +400,7 @@ public sealed class HubbleModelTests
         builder.AddFlow(forward);
         builder.AddFlow(reverse);
 
-        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]);
+        var graph = builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken);
 
         graph.NodeCount.ShouldBe(2);
         graph.EdgeCount.ShouldBe(2);
@@ -378,10 +415,11 @@ public sealed class HubbleModelTests
         builder.AddFlow(Flow("first"));
         builder.AddFlow(Flow("first"));
         builder.AddFlow(Flow("second"));
-        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a"]).Edges.Single().FlowCount.ShouldBe(2);
+        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a"], cancellationToken: TestContext.Current.CancellationToken).Edges.Single().FlowCount.ShouldBe(2);
         builder.AddFlow(Flow("third"));
         builder.AddFlow(Flow("first"));
-        builder.GetFlows(TimeSpan.FromMinutes(5), namespaces: ["team-a"]).Select(flow => flow.Uuid)
+        builder.GetFlows(TimeSpan.FromMinutes(5), namespaces: ["team-a"],
+            cancellationToken: TestContext.Current.CancellationToken).Select(flow => flow.Uuid)
             .ShouldBe(["third", "first"]);
     }
 
@@ -393,7 +431,7 @@ public sealed class HubbleModelTests
         builder.AddFlow(Flow("second"));
         builder.AddFlow(Flow("third"));
 
-        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"]).Edges.Single().FlowCount.ShouldBe(2);
+        builder.Build(TimeSpan.FromMinutes(5), namespaces: ["team-a", "team-b"], cancellationToken: TestContext.Current.CancellationToken).Edges.Single().FlowCount.ShouldBe(2);
     }
 
     private static FlowViewModel Flow(

@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using Avalonia.Controls.Selection;
 using Avalonia.Controls.Templates;
-using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,6 +20,7 @@ using KubeUI.Features.Resources;
 using KubeUI.Kubernetes;
 using Microsoft.Extensions.Logging;
 using SvcSystems.Avalonia.DynamicTableView;
+using SVCSystems.Avalonia.CSharpUI;
 using Controls = KubeUI.Features.Cilium.Hubble.Controls;
 using HubbleConnectionStatus = KubeUI.Features.Cilium.Hubble.ConnectionStatus;
 
@@ -177,7 +178,7 @@ public sealed partial class FlowListViewModel : ViewModelBase, IInitializeCluste
                 CiliumLanguageManager.Instance.FlowListView_ColumnTimestamp.CurrentValue()!,
                 typeof(DateTime),
                 flow => flow.Timestamp,
-                flow => flow.Timestamp.ToString("HH:mm:ss.fff")),
+                flow => flow.Timestamp.ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture)),
             new DynamicTableViewColumn<FlowViewModel>(
                 "Verdict",
                 CiliumLanguageManager.Instance.FlowListView_ColumnVerdict.CurrentValue()!,
@@ -236,16 +237,6 @@ public sealed partial class FlowListViewModel : ViewModelBase, IInitializeCluste
                             : ApplicationBrushResources.GetBrush("SemanticMutedBrush")
                     }))
         ];
-
-        var sourceColumn = columns.Single(static column => column.Key == "Source");
-        sourceColumn.WidthMode = DynamicTableViewWidthMode.Star;
-        sourceColumn.Width = 1.0;
-        var destinationColumn = columns.Single(static column => column.Key == "Destination");
-        destinationColumn.WidthMode = DynamicTableViewWidthMode.Star;
-        destinationColumn.Width = 1.0;
-        columns.Single(static column => column.Key == "Protocol").WidthMode = DynamicTableViewWidthMode.Auto;
-        columns.Single(static column => column.Key == "Latency").WidthMode = DynamicTableViewWidthMode.Auto;
-        columns.Single(static column => column.Key == "PolicyName").WidthMode = DynamicTableViewWidthMode.Auto;
 
         return columns;
     }
@@ -571,7 +562,8 @@ public sealed partial class FlowListViewModel : ViewModelBase, IInitializeCluste
     }
 
     public void Dispose()
-        => _ = DisposeAsync();
+        // Dispose is synchronous: observe the async cleanup via Task without blocking the UI thread.
+        => _ = DisposeAsync().AsTask();
 
     /// <summary>Stops flow collection and releases the connection and table resources.</summary>
     public async ValueTask DisposeAsync()

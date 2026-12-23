@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Helm.NET;
 using KubeUI.Features.Helm.Helm;
@@ -11,9 +12,15 @@ namespace KubeUI.Features.Helm.Helm;
 /// Implementations serialize native Helm calls because the underlying shim and default repository configuration are
 /// process-wide, and surface Helm failures as <see cref="HelmActionException"/>.
 /// </remarks>
+[SuppressMessage("Design", "CA1068:CancellationToken parameters must come last", Justification = "Public API contract; revisit in next major version.")]
 public interface IHelmService
 {
     /// <summary>Lists chart versions from cached repository indexes, optionally for one repository.</summary>
+    /// <remarks>
+    /// If the catalog is empty and repositories are configured, the service downloads indexes and retries.
+    /// Failed updates are retried on later calls even when partial results are available; populated catalogs and
+    /// successful updates remain cache-only until indexes are explicitly updated.
+    /// </remarks>
     /// <param name="connection">The Kubernetes connection Helm runs against.</param>
     /// <param name="repositoryName">Optional exact configured repository name.</param>
     /// <param name="cancellationToken">Cancels waiting for the operation to start.</param>
