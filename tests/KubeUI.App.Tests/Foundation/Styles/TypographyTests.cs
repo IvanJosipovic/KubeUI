@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
-using Avalonia.Markup.Declarative;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -10,6 +9,7 @@ using Avalonia.VisualTree;
 using KubeUI.App.Services.Settings;
 using KubeUI.App.Tests.Infra;
 using Shouldly;
+using SVCSystems.Avalonia.CSharpUI;
 
 namespace KubeUI.App.Tests.Foundation.Styles;
 

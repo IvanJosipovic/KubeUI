@@ -194,33 +194,6 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
             },
             new()
             {
-                Title = ResourcesLanguageManager.Instance.V1PodConfig_MenuItem_BrowseFiles.CurrentValue()!,
-                FluentIcon = Icon.Folder,
-                Items = selectedItem == null ? null : new AvaloniaList<MenuItemViewModel>([
-                    new()
-                    {
-                        Title = ResourcesLanguageManager.Instance.V1PodConfig_MenuItem_Init.CurrentValue()!,
-                        Items = [.. initContainers.Select(c => new MenuItemViewModel()
-                        {
-                            Title = c.Name,
-                            Command = BrowseFilesCommand,
-                            CommandParameter = new ArrayList { selectedItem, c },
-                        }).ToList()],
-                    },
-                    new()
-                    {
-                        Title = ResourcesLanguageManager.Instance.V1PodConfig_MenuItem_Normal.CurrentValue()!,
-                        Items = [.. containers.Select(c => new MenuItemViewModel()
-                        {
-                            Title = c.Name,
-                            Command = BrowseFilesCommand,
-                            CommandParameter = new ArrayList { selectedItem, c },
-                        }).ToList()],
-                    },
-                ]),
-            },
-            new()
-            {
                 Title = ResourcesLanguageManager.Instance.V1PodConfig_MenuItem_Attach.CurrentValue()!,
                 FluentIcon = Icon.Link,
                 Items = selectedItem == null ? null : new AvaloniaList<MenuItemViewModel>([

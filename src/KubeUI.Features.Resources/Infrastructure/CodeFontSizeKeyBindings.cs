@@ -6,6 +6,22 @@ namespace KubeUI.Features.Resources.Infrastructure;
 
 internal static class CodeFontSizeKeyBindings
 {
+    public static KeyBinding[] Create(IResourceAppearanceSettings settingsService)
+    {
+        ArgumentNullException.ThrowIfNull(settingsService);
+
+        ICommand increase = new RelayCommand(() => settingsService.AdjustConsoleFontSize(1));
+        ICommand decrease = new RelayCommand(() => settingsService.AdjustConsoleFontSize(-1));
+
+        return
+        [
+            CreateBinding(Key.OemPlus, increase),
+            CreateBinding(Key.Add, increase),
+            CreateBinding(Key.OemMinus, decrease),
+            CreateBinding(Key.Subtract, decrease)
+        ];
+    }
+
     /// <summary>Adds the shared code-font size shortcuts to a control's <c>KeyBindings</c> collection.</summary>
     /// <typeparam name="T">The control type, returned for chaining.</typeparam>
     /// <param name="control">The control to receive the shortcuts.</param>

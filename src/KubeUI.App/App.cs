@@ -13,8 +13,6 @@ using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.Themes;
 
-[assembly: GenerateMarkupExtensionsForAvalonia(false)]
-[assembly: GenerateMarkupExtensionsForAssembly(typeof(LiveChartsCore.SkiaSharpView.Avalonia.PieChart), true)]
 
 namespace KubeUI.App;
 
@@ -63,7 +61,7 @@ public partial class App : Application, IServiceProviderHost
         _applicationEventSource.KubernetesExecStdError -= KubernetesClientConfiguration_ExecStdError;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "ILLink.XamlRoots.xml preserves the XAML loaders used by ResourceInclude.")]
+    [RequiresUnreferencedCode("Application initialization loads Avalonia styles from runtime XAML resources.")]
     public override void Initialize()
     {
         DockSettings.MinimumHorizontalDragDistance = 8;
