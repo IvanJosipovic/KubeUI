@@ -38,7 +38,6 @@ internal static class CrossplaneTestCluster
         [
             new V1Namespace { Metadata = new() { Name = "default" } },
             new V1Namespace { Metadata = new() { Name = "crossplane-system" } },
-            .. pods,
         ];
 
         var cluster = await new TestClusterGenerator().CreateAsync(config, cancellationToken);

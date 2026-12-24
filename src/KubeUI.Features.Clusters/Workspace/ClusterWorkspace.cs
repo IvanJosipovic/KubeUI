@@ -16,7 +16,6 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<ClusterWorkspace> _logger;
     private readonly ConcurrentDictionary<GroupApiVersionKind, IClusterResourceConfig> _resourceConfigs = new();
-    private readonly ConcurrentDictionary<string, long> _customResourceDefinitionRevisions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _customResourceDefinitionObservedGenerations = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly SemaphoreSlim _discoveryReconcileGate = new(1, 1);
@@ -40,7 +39,6 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
 
     private readonly Lock _connectLock = new();
     private readonly PermissionRefreshCoordinator _permissionRefreshCoordinator;
-    private long _customResourceDefinitionRevision;
     private volatile bool _disposed;
     private volatile bool _workspaceStateInitialized;
     private long _connectGeneration;
@@ -115,6 +113,11 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
         Task? connectTask;
         lock (_connectLock)
         {
+            // Invalidate any in-flight initialization before waiting for it to finish.
+            // The connection path observes this generation change and disconnects before
+            // its task completes, so callers never see a connected disabled workspace.
+            _connectGeneration++;
+            _workspaceStateInitialized = false;
             connectTask = _connectTask;
         }
 
@@ -620,7 +623,6 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
         }
 
         _permissionRefreshCoordinator.Dispose();
-        _customResourceDefinitionRevisions.Clear();
         _customResourceDefinitionObservedGenerations.Clear();
         _disposeCancellation.Cancel();
         _disposeCancellation.Dispose();
@@ -834,7 +836,6 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
     /// <summary>Removes discovery-backed resource configs when the runtime disconnects.</summary>
     private void ResetWorkspaceState()
     {
-        _customResourceDefinitionRevisions.Clear();
         _customResourceDefinitionObservedGenerations.Clear();
 
         var removedCustomResourceKinds = _resourceConfigs
@@ -872,8 +873,6 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
         var definitionName = crd.Name() ?? string.Empty;
         if (eventType == WatchEventType.Deleted)
         {
-            RemoveCustomResourceDefinition(definitionName, crd);
-            _customResourceDefinitionRevisions.TryRemove(definitionName, out _);
             _customResourceDefinitionObservedGenerations.TryRemove(definitionName, out _);
             CustomResourceDefinitionChanged?.Invoke(this);
             return;
@@ -893,79 +892,14 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
             return;
         }
 
-        CustomResourceDefinitionChanged?.Invoke(this);
         if (crd.Metadata?.Generation is long generation && generation > 0)
         {
             _customResourceDefinitionObservedGenerations[definitionName] = generation;
         }
 
-        var revision = Interlocked.Increment(ref _customResourceDefinitionRevision);
-        _customResourceDefinitionRevisions[definitionName] = revision;
-        _ = ProcessCustomResourceDefinitionAsync(crd, definitionName, revision);
-    }
-
-    private async Task ProcessCustomResourceDefinitionAsync(
-        V1CustomResourceDefinition crd,
-        string definitionName,
-        long revision)
-    {
-        using var activity = StartWorkspaceActivity(nameof(ProcessCustomResourceDefinitionAsync));
-        activity?.SetTag("kubernetes.crd.name", crd.Name());
-
-        try
-        {
-            if (!crd.TryGetResourceKind(out var kind) || crd.Spec is not { } spec)
-            {
-                return;
-            }
-
-            var resourceConfig = _serviceProvider.GetRequiredService<IClusterCustomResourceConfigFactory>().Create(
-                new ApiDiscoveryResource(kind, string.Equals(spec.Scope, "Namespaced", StringComparison.Ordinal), "Current", []));
-            resourceConfig.Initialize(this);
-            resourceConfig.Configure(crd);
-            await UpdateResourceConfigPermissionsAndEvaluateAsync(resourceConfig).ConfigureAwait(false);
-
-            if (!resourceConfig.CanListAndWatch)
-            {
-                return;
-            }
-
-            if (!_customResourceDefinitionRevisions.TryGetValue(definitionName, out var currentRevision)
-                || currentRevision != revision)
-            {
-                return;
-            }
-
-            RemoveOtherCustomResourceVersions(resourceConfig.Kind);
-            _resourceConfigs[resourceConfig.Kind] = resourceConfig;
-            NotifyResourceConfigProcessed(resourceConfig);
-        }
-        catch (OperationCanceledException) when (_disposeCancellation.IsCancellationRequested)
-        {
-        }
-        catch (Exception ex)
-        {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            _logger.LogError(ex, "Error processing custom resource definition {Crd}", crd.Name());
-        }
-    }
-
-    private void RemoveCustomResourceDefinition(string definitionName, V1CustomResourceDefinition crd)
-    {
-        var removedKinds = _resourceConfigs
-            .Where(pair => pair.Value.IsCustomResource
-                && (string.Equals(pair.Value.CustomResourceDefinition?.Name(), definitionName, StringComparison.Ordinal)
-                    || (!string.IsNullOrEmpty(crd.Spec?.Group)
-                        && !string.IsNullOrEmpty(crd.Spec.Names?.Kind)
-                        && string.Equals(pair.Key.Group, crd.Spec.Group, StringComparison.Ordinal)
-                        && string.Equals(pair.Key.Kind, crd.Spec.Names.Kind, StringComparison.Ordinal))))
-            .Select(static pair => pair.Key)
-            .ToArray();
-
-        foreach (var kind in removedKinds)
-        {
-            RemoveCustomResourceConfig(kind);
-        }
+        // CRD events update navigation immediately. API discovery remains the source
+        // of truth for resource configs and reconciles additions, changes, and deletes.
+        CustomResourceDefinitionChanged?.Invoke(this);
     }
 
     /// <summary>Reconciles refreshed discovery snapshots for the active connected runtime.</summary>
