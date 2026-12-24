@@ -104,7 +104,7 @@ public sealed class Fluent : AvaloniaStyles
         styles.Add(CreateMarkdownCodeStyle(
             x => x.OfType<MarkdownRenderer>().Descendant().OfType<CodeInline>()));
         styles.Add(CreateMarkdownCodeStyle(
-            x => x.OfType<MarkdownRenderer>().Descendant().OfType<CodeBlock>().Descendant().OfType<MarkdownTextBlock>()));
+            x => x.OfType<CodeBlock>().Template().Descendant().OfType<MarkdownTextBlock>()));
 
         return styles;
     }
