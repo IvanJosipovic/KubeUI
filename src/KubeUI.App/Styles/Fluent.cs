@@ -96,15 +96,14 @@ public sealed class Fluent : AvaloniaStyles
                 .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.AppFontFamilyResourceKey))
                 .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.AppFontSizeResourceKey)),
             new Style<CodeBlock>()
-                .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey)),
+                .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey))
+                .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.CodeFontSizeResourceKey)),
         };
 
         // Code inside markdown follows the same code font and user-configurable
         // console size as the YAML editor, console, and log views.
         styles.Add(CreateMarkdownCodeStyle(
             x => x.OfType<MarkdownRenderer>().Descendant().OfType<CodeInline>()));
-        styles.Add(CreateMarkdownCodeStyle(
-            x => x.OfType<CodeBlock>().Template().Descendant().OfType<MarkdownTextBlock>()));
 
         return styles;
     }
