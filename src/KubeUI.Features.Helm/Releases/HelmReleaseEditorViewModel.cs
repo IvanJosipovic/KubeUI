@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using Dock.Model.Core;
 using FluentAvalonia.UI.Controls;
 using HanumanInstitute.MvvmDialogs;
@@ -429,6 +430,7 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
                 ? HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmUpgradeTitle.CurrentValue()!
                 : HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmInstallTitle.CurrentValue()!,
             Content = string.Format(
+                CultureInfo.CurrentCulture,
                 _editing
                     ? HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmUpgradeContent.CurrentValue()!
                     : HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmInstallContent.CurrentValue()!,
@@ -586,17 +588,25 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
                 var match = _chartMatches.FirstOrDefault(item => item.Reference == value);
                 if (match is not null)
                 {
-                    SelectedRepository = value[..value.IndexOf('/')];
-                    AvailableCharts.Clear();
-                    foreach (var item in _chartMatches)
+                    var separator = value.IndexOf('/');
+                    if (separator <= 0)
                     {
-                        if (item.Reference == $"{SelectedRepository}/{item.ChartName}" && !AvailableCharts.Contains(item.ChartName))
-                        {
-                            AvailableCharts.Add(item.ChartName);
-                        }
+                        SelectedChart = match.ChartName;
                     }
+                    else
+                    {
+                        SelectedRepository = value[..separator];
+                        AvailableCharts.Clear();
+                        foreach (var item in _chartMatches)
+                        {
+                            if (item.Reference == $"{SelectedRepository}/{item.ChartName}" && !AvailableCharts.Contains(item.ChartName))
+                            {
+                                AvailableCharts.Add(item.ChartName);
+                            }
+                        }
 
-                    SelectedChart = match.ChartName;
+                        SelectedChart = match.ChartName;
+                    }
                 }
                 else
                 {

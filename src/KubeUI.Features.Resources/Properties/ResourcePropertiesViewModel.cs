@@ -22,10 +22,10 @@ public sealed partial class ResourcePropertiesViewModel<[DynamicallyAccessedMemb
     private object? _subscription;
     private long _selectionGeneration;
     private int _disposeStarted;
-
     /// <summary>Raised after this view model is permanently discarded.</summary>
     public event EventHandler? Disposed;
 
+    [SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Public API contract; renaming is a breaking change. Revisit in next major version.")]
     public T? Object
     {
         get => _object;

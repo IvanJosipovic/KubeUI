@@ -123,10 +123,11 @@ public sealed class ApiDiscoverySnapshot
                         continue;
                     }
 
-                    var responseKindIsEmpty = string.IsNullOrEmpty(resource.responseKind.group)
-                        && string.IsNullOrEmpty(resource.responseKind.version);
-                    var resourceGroup = responseKindIsEmpty ? groupName : resource.responseKind.group ?? groupName;
-                    var resourceVersion = responseKindIsEmpty ? version.version : resource.responseKind.version ?? version.version;
+                    var responseKind = resource.responseKind;
+                    var responseKindIsEmpty = string.IsNullOrEmpty(responseKind?.group)
+                        && string.IsNullOrEmpty(responseKind?.version);
+                    var resourceGroup = responseKindIsEmpty ? groupName : responseKind?.group ?? groupName;
+                    var resourceVersion = responseKindIsEmpty ? version.version : responseKind?.version ?? version.version;
                     if (!string.Equals(resourceGroup, groupName, StringComparison.Ordinal)
                         || !string.Equals(resourceVersion, version.version, StringComparison.Ordinal))
                     {

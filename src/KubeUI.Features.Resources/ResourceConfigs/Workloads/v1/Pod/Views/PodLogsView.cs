@@ -27,7 +27,7 @@ public sealed partial class PodLogsView : KubeUIView<PodLogsViewModel>
     private const double SourcesWidth = 300;
     private static readonly StringNotNullOrEmptyConverter HasErrorConverter = new();
 
-    [RequiresUnreferencedCode("Declarative pod-log view construction may use members removed by trimming.")]
+    [RequiresUnreferencedCode("CSharpUI pod-log view construction may use members removed by trimming.")]
     protected override object Build(PodLogsViewModel vm)
     {
         ArgumentNullException.ThrowIfNull(vm);
@@ -80,7 +80,8 @@ public sealed partial class PodLogsView : KubeUIView<PodLogsViewModel>
                         .TextTrimming(TextTrimming.CharacterEllipsis),
                     new Button()
                         .Command(vm, x => x.FollowLogsCommand)
-                        .Content(ResourcesLanguageManager.Instance.PodLogsView_ResumeFollowing.ToBinding()))
+                        .ToolTip_Tip(ResourcesLanguageManager.Instance.PodLogsView_ResumeFollowing.ToBinding())
+                        .Content(new FluentIcon().Icon(Icon.ArrowDownload)))
                     .IsVisible(vm, x => x.IsDisplayPaused)
             );
     }
@@ -159,9 +160,11 @@ public sealed partial class PodLogsView : KubeUIView<PodLogsViewModel>
     private TextEditor CreateEditor(PodLogsViewModel vm)
     {
         PodLogsEditorBehavior behavior = new();
-        behavior.AutoScrollToBottom(vm, x => x.AutoScrollToBottom);
-        behavior.FollowLogsRequested(vm, x => x.FollowLogsRequested);
-        behavior.ScrollOffset(vm, x => x.ScrollOffset);
+        // The generated fluent setter overload produces a null binding expression for source-generated
+        // direct properties on behaviors. Bind the generated property directly until that is fixed.
+        behavior._setCompiledBinding(PodLogsEditorBehavior.AutoScrollToBottomProperty, vm, x => x.AutoScrollToBottom);
+        behavior._setCompiledBinding(PodLogsEditorBehavior.FollowLogsRequestedProperty, vm, x => x.FollowLogsRequested);
+        behavior._setCompiledBinding(PodLogsEditorBehavior.ScrollOffsetProperty, vm, x => x.ScrollOffset);
 
         var editor = new TextEditor()
             .Row(1)

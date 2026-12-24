@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
@@ -283,7 +284,7 @@ public sealed class McpServerHostTests
             using var client = new HttpClient();
             using var request = CreateInitializeRequest(settings);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", CreateExternalToken(host));
-            request.Headers.TryAddWithoutValidation("Origin", origin.Replace("62888", port.ToString(), StringComparison.Ordinal));
+            request.Headers.TryAddWithoutValidation("Origin", origin.Replace("62888", port.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
 
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
@@ -609,6 +610,28 @@ public sealed class McpServerHostTests
             services.Replace(ServiceDescriptor.Singleton(new Mock<IKubernetesYamlSerializer>(MockBehavior.Strict).Object));
             services.Replace(ServiceDescriptor.Singleton(new Mock<IAgentPermissionService>(MockBehavior.Strict).Object));
         }, mcpPortOverride: blockedPort, mcpEnabledOverride: true);
+
+        try
+        {
+            host.Services.GetRequiredService<IMcpServerState>().BoundPort.ShouldBeNull();
+            host.Services.GetService<IServer>().ShouldBeNull();
+        }
+        finally
+        {
+            await host.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(65536)]
+    public async Task desktop_host_continues_when_mcp_port_is_out_of_range(int port)
+    {
+        using var host = Program.CreateStartedHost(
+            [],
+            includeOptionalServices: false,
+            mcpPortOverride: port,
+            mcpEnabledOverride: true);
 
         try
         {

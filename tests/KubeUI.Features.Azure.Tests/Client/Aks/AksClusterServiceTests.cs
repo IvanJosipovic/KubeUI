@@ -38,7 +38,7 @@ public sealed class AksClusterServiceTests
     {
         AksClusterService service = new(null!);
 
-        var operation = service.GetClustersAsync(" ");
+        var operation = service.GetClustersAsync(" ", TestContext.Current.CancellationToken);
 
         await Should.ThrowAsync<ArgumentException>(() => operation);
     }
@@ -88,5 +88,14 @@ public sealed class AksClusterServiceTests
         kubeConfig.Contexts.ShouldHaveSingleItem().Name.ShouldBe("test-aks");
         kubeConfig.Contexts.ShouldHaveSingleItem().ContextDetails.Cluster.ShouldBe("test-aks");
         kubeConfig.Clusters.ShouldHaveSingleItem().Name.ShouldBe("test-aks");
+    }
+
+    [Fact]
+    public void DeserializeKubeConfig_reports_an_unparseable_payload()
+    {
+        var exception = Should.Throw<InvalidOperationException>(() =>
+            AksClusterService.DeserializeKubeConfig("not a kubeconfig", static _ => null));
+
+        exception.Message.ShouldBe("AKS returned a kubeconfig that could not be parsed.");
     }
 }

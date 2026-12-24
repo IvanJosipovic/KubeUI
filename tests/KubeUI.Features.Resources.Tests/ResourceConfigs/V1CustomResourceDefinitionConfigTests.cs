@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using k8s;
 using k8s.Models;
+using KubernetesClient.Informer.Client;
 using KubeUI.App.Shell.Navigation;
 using KubeUI.Features.Resources;
 using KubeUI.Features.Resources.Common;
@@ -58,7 +59,11 @@ public class V1CustomResourceDefinitionConfigTests
             },
         ];
         await cluster.Runtime.CreateAsync(crd, TestContext.Current.CancellationToken);
-        var kind = new GroupApiVersionKind("kubeui.com", "v1beta1", "Test", "examples");
+        var kind = new GroupApiVersionKind(
+            crd.Spec.Group,
+            crd.Spec.Versions[0].Name,
+            crd.Spec.Names.Kind,
+            crd.Spec.Names.Plural);
         var config = await TestWait.UntilValueAsync(
             () => cluster.GetResourceConfigs().OfType<CustomResourceConfig>()
                 .FirstOrDefault(candidate => candidate.Kind == kind
@@ -561,6 +566,26 @@ public class V1CustomResourceDefinitionConfigTests
         };
 
         Should.Throw<InvalidOperationException>(() => config.Configure(invalidCrd));
+    }
+
+    [AvaloniaFact]
+    public void version_column_tolerates_crd_without_storage_version()
+    {
+        var services = Application.Current.GetTestServices();
+        var config = ActivatorUtilities.CreateInstance<V1CustomResourceDefinitionConfig>(services);
+        var crd = new V1CustomResourceDefinition
+        {
+            Spec = new V1CustomResourceDefinitionSpec
+            {
+                Group = "example.com",
+                Names = new V1CustomResourceDefinitionNames { Kind = "Example", Plural = "examples" },
+                Versions = [new V1CustomResourceDefinitionVersion { Name = "v1", Served = true, Storage = false }],
+            },
+        };
+
+        var column = config.Columns().Single(item => item.Key == "version");
+
+        column.DisplayValue(crd).ShouldBe("v1");
     }
 
     [AvaloniaFact]

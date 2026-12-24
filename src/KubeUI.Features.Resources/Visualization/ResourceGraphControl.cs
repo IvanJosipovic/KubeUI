@@ -18,18 +18,20 @@ using Westermo.GraphX.Logic.Models;
 
 namespace KubeUI.Features.Resources.Visualization;
 
-public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphControlFactory
+public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGraphControlFactory
 {
-    public static readonly DirectProperty<ResourceGraphControl, ResourceRelationshipGraph?> GraphProperty =
-        AvaloniaProperty.RegisterDirect<ResourceGraphControl, ResourceRelationshipGraph?>(nameof(Graph), control => control.Graph, (control, value) => control.Graph = value);
+    /// <summary>Gets or sets the immutable relationship graph to render.</summary>
+    [GeneratedDirectProperty]
+    public partial ResourceRelationshipGraph? Graph { get; set; }
 
-    private ResourceRelationshipGraph? _graph;
     private readonly GraphArea<ResourceGraphVertex, ResourceGraphEdge, BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge>> _area;
     private readonly GXLogicCore<ResourceGraphVertex, ResourceGraphEdge, BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge>> _logicCore;
     private readonly ZoomControl _zoomControl;
     private readonly IResourceIconService _iconService;
     private readonly Dictionary<ResourceIdentity, ResourceGraphVertex> _vertices = [];
     private VisualizationViewModel? _viewModel;
+    private Exception? _graphPreparationError;
+    private Task? _graphPreparationTask;
     private Task? _graphGenerationTask;
     private CancellationTokenSource? _graphPreparationCancellation;
     private CancellationTokenSource? _layoutCancellation;
@@ -44,24 +46,13 @@ public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphContr
     private bool _disposed;
     private bool _graphXDisposed;
 
-    public ResourceRelationshipGraph? Graph
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        get => _graph;
-        set
+        base.OnPropertyChanged(change);
+
+        if (change.Property == GraphProperty && !_isDetached)
         {
-            if (ReferenceEquals(_graph, value))
-            {
-                return;
-            }
-
-            _graph = value;
-            RaisePropertyChanged(GraphProperty, null, value);
-
-            if (_isDetached)
-            {
-                return;
-            }
-
             RebuildGraph();
         }
     }
@@ -69,6 +60,8 @@ public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphContr
     internal GraphArea<ResourceGraphVertex, ResourceGraphEdge, BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge>> Area => _area;
 
     internal ZoomControl ZoomControl => _zoomControl;
+
+    internal Task? GraphPreparationTask => _graphPreparationTask;
 
     internal bool HasGeneratedGraph => _hasGeneratedGraph && (_graphGenerationTask is null || _graphGenerationTask.IsCompleted);
 
@@ -141,9 +134,9 @@ public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphContr
         CancellationTokenSource cancellation = new();
         _graphPreparationCancellation = cancellation;
         var version = Interlocked.Increment(ref _graphPreparationVersion);
-        var graph = _graph;
+        var graph = Graph;
         var cluster = _viewModel?.Cluster;
-        _ = PrepareGraphAsync(graph, cluster, version, cancellation);
+        _graphPreparationTask = PrepareGraphAsync(graph, cluster, version, cancellation);
     }
 
     private async Task PrepareGraphAsync(
@@ -152,63 +145,95 @@ public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphContr
         int version,
         CancellationTokenSource cancellation)
     {
-        var prepared = await Task.Run(
-            () => CreatePreparedGraph(graph, cluster, cancellation.Token),
-            cancellation.Token).ConfigureAwait(false);
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
+        try
         {
-            if (_disposed
-                || _isDetached
-                || version != _graphPreparationVersion
-                || cancellation.IsCancellationRequested)
-            {
-                return;
-            }
+            var prepared = await Task.Run(
+                () => CreatePreparedGraph(graph, cluster, cancellation.Token),
+                cancellation.Token).ConfigureAwait(false);
 
-            var incremental = VisualRoot != null && _logicCore.Graph != null && !_rebuildFromAttachment;
-            _rebuildFromAttachment = false;
-            if (incremental)
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                ApplyGraphChanges(_graph ?? ResourceRelationshipGraph.Empty);
-                return;
-            }
-
-            _hasGeneratedGraph = false;
-            var wasEmpty = _vertices.Count == 0;
-            _vertices.Clear();
-            foreach (var resource in prepared.Resources)
-            {
-                var icon = _iconService.GetIcon(GetResourceKind(resource.Resource, prepared.Cluster));
-                var vertex = CreateVertex(resource.Resource, prepared.Cluster, icon);
-                _vertices.Add(vertex.Identity, vertex);
-            }
-
-            if (wasEmpty && _vertices.Count > 0)
-            {
-                _zoomAfterGeneration = true;
-            }
-
-            BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge> graph = new();
-            foreach (var vertex in _vertices.Values)
-            {
-                graph.AddVertex(vertex);
-            }
-
-            foreach (var relationship in prepared.Relationships)
-            {
-                if (TryCreateEdge(relationship, _vertices, out var edge))
+                if (!IsCurrentGraphPreparation(version, cancellation))
                 {
-                    graph.AddEdge(edge);
+                    return;
                 }
-            }
 
-            _logicCore.Graph = graph;
-            if (VisualRoot != null)
+                var incremental = VisualRoot != null && _logicCore.Graph != null && !_rebuildFromAttachment;
+                _rebuildFromAttachment = false;
+                if (incremental)
+                {
+                    ApplyGraphChanges(Graph ?? ResourceRelationshipGraph.Empty);
+                    ClearGraphPreparationError();
+                    return;
+                }
+
+                _hasGeneratedGraph = false;
+                var wasEmpty = _vertices.Count == 0;
+                _vertices.Clear();
+                foreach (var resource in prepared.Resources)
+                {
+                    var icon = _iconService.GetIcon(GetResourceKind(resource.Resource, prepared.Cluster));
+                    var vertex = CreateVertex(resource.Resource, prepared.Cluster, icon);
+                    _vertices.Add(vertex.Identity, vertex);
+                }
+
+                if (wasEmpty && _vertices.Count > 0)
+                {
+                    _zoomAfterGeneration = true;
+                }
+
+                BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge> graph = new();
+                foreach (var vertex in _vertices.Values)
+                {
+                    graph.AddVertex(vertex);
+                }
+
+                foreach (var relationship in prepared.Relationships)
+                {
+                    if (TryCreateEdge(relationship, _vertices, out var edge))
+                    {
+                        graph.AddEdge(edge);
+                    }
+                }
+
+                _logicCore.Graph = graph;
+                ClearGraphPreparationError();
+                if (VisualRoot != null)
+                {
+                    QueueGraphGeneration();
+                }
+            }, DispatcherPriority.Background);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Dispatcher.UIThread.Post(() =>
             {
-                QueueGraphGeneration();
-            }
-        }, DispatcherPriority.Background);
+                if (IsCurrentGraphPreparation(version, cancellation))
+                {
+                    _graphPreparationError = exception;
+                    _viewModel?.ReportGraphPreparationError(exception);
+                }
+            }, DispatcherPriority.Background);
+        }
+    }
+
+    private bool IsCurrentGraphPreparation(int version, CancellationTokenSource cancellation)
+        => !_disposed
+            && !_isDetached
+            && version == _graphPreparationVersion
+            && !cancellation.IsCancellationRequested;
+
+    private void ClearGraphPreparationError()
+    {
+        var error = _graphPreparationError;
+        _graphPreparationError = null;
+        if (error is not null)
+        {
+            _viewModel?.ClearGraphPreparationError(error);
+        }
     }
 
     private PreparedGraph CreatePreparedGraph(
@@ -482,7 +507,7 @@ public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphContr
         base.OnDataContextChanged(e);
         _viewModel = DataContext as VisualizationViewModel;
 
-        if (_viewModel != null && _graph != null && !_isDetached)
+        if (_viewModel != null && Graph != null && !_isDetached)
         {
             RebuildGraph();
         }
@@ -541,7 +566,8 @@ public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphContr
                 {
                     await Dispatcher.UIThread.InvokeAsync(
                         RefitAfterViewportLayout,
-                        DispatcherPriority.Background);
+                        DispatcherPriority.Background,
+                        cancellationToken);
                     _zoomAfterGeneration = _layoutPending;
                 }
 
@@ -644,7 +670,7 @@ public sealed class ResourceGraphControl : UserControl, IDisposable, IGraphContr
     {
         base.OnAttachedToVisualTree(e);
         _isDetached = false;
-        if (_graph != null)
+        if (Graph != null)
         {
             _rebuildFromAttachment = true;
             RebuildGraph();

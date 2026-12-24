@@ -45,6 +45,23 @@ public sealed class PortForwarderTests
     }
 
     [Fact]
+    public async Task equal_forwarders_have_equal_hash_codes()
+    {
+        await using var harness = await new TestClusterGenerator().CreateAsync(new TestClusterConfig(), TestContext.Current.CancellationToken);
+        var cluster = harness.Cluster;
+        await cluster.Connect();
+        using var first = new PortForwarder(cluster, "default", 8080);
+        using var second = new PortForwarder(cluster, "default", 8080);
+        first.SetPod("pod-1", 8080);
+        second.SetPod("pod-1", 8080);
+
+        first.Equals(second).ShouldBeTrue();
+        first.GetHashCode().ShouldBe(second.GetHashCode());
+        HashSet<PortForwarder> set = [first, second];
+        set.Count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Stop_marks_inactive_and_stops_accepting_connections()
     {
         await using var harness = await new TestClusterGenerator().CreateAsync(new TestClusterConfig(), TestContext.Current.CancellationToken);
@@ -150,7 +167,7 @@ public sealed class PortForwarderTests
         await using var harness = await new TestClusterGenerator().CreateAsync(new TestClusterConfig(), TestContext.Current.CancellationToken);
         var cluster = harness.Cluster;
         await cluster.Connect();
-        await cluster.SeedResource<V1Pod>(true);
+        await cluster.SeedResource<V1Pod>(true, TestContext.Current.CancellationToken);
         cluster.GetResourceSourceCache<V1Pod>().Edit(updater => updater.AddOrUpdate(new V1Pod
         {
             Metadata = new V1ObjectMeta
@@ -201,7 +218,7 @@ public sealed class PortForwarderTests
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1Service>(Verb.Watch);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.List);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.Watch);
-        await cluster.SeedResource<V1Service>(true);
+        await cluster.SeedResource<V1Service>(true, TestContext.Current.CancellationToken);
         await cluster.AddOrUpdateResource(CreateService());
         await ClusterRuntimeAssertions.WaitForResourceAsync<V1Service>(
             cluster,
@@ -231,8 +248,8 @@ public sealed class PortForwarderTests
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1Service>(Verb.Watch);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.List);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.Watch);
-        await cluster.SeedResource<V1Service>(true);
-        await cluster.SeedResource<V1EndpointSlice>(true);
+        await cluster.SeedResource<V1Service>(true, TestContext.Current.CancellationToken);
+        await cluster.SeedResource<V1EndpointSlice>(true, TestContext.Current.CancellationToken);
 
         var service = CreateService();
         service.Spec!.Ports![0].Name = null;
@@ -304,8 +321,8 @@ public sealed class PortForwarderTests
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1Service>(Verb.Watch);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.List);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.Watch);
-        await cluster.SeedResource<V1Service>(true);
-        await cluster.SeedResource<V1EndpointSlice>(true);
+        await cluster.SeedResource<V1Service>(true, TestContext.Current.CancellationToken);
+        await cluster.SeedResource<V1EndpointSlice>(true, TestContext.Current.CancellationToken);
         await cluster.AddOrUpdateResource(CreateService());
         await cluster.AddOrUpdateResource(new V1EndpointSlice
         {
@@ -367,8 +384,8 @@ public sealed class PortForwarderTests
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1Service>(Verb.Watch);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.List);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.Watch);
-        await cluster.SeedResource<V1Service>(true);
-        await cluster.SeedResource<V1EndpointSlice>(true);
+        await cluster.SeedResource<V1Service>(true, TestContext.Current.CancellationToken);
+        await cluster.SeedResource<V1EndpointSlice>(true, TestContext.Current.CancellationToken);
         await cluster.AddOrUpdateResource(CreateService());
         await cluster.AddOrUpdateResource(new V1EndpointSlice
         {
@@ -441,8 +458,8 @@ public sealed class PortForwarderTests
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1Service>(Verb.Watch);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.List);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.Watch);
-        await cluster.SeedResource<V1Service>(true);
-        await cluster.SeedResource<V1EndpointSlice>(true);
+        await cluster.SeedResource<V1Service>(true, TestContext.Current.CancellationToken);
+        await cluster.SeedResource<V1EndpointSlice>(true, TestContext.Current.CancellationToken);
         await cluster.AddOrUpdateResource(CreateService());
         await cluster.AddOrUpdateResource(new V1EndpointSlice
         {

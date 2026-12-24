@@ -1,7 +1,9 @@
 using KubeUI.App.Options;
 using KubeUI.App.Services.Settings;
 using KubeUI.Desktop;
+using KubeUI.Features.AI.Mcp;
 using KubeUI.Kubernetes.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,6 +34,25 @@ public sealed class ProgramStartupTests
     }
 
     [Fact]
+    public void BuildMacOsPath_adds_tool_paths_without_duplicates()
+    {
+        var separator = Path.PathSeparator;
+        var existingPath = string.Join(separator, "/usr/bin", "/custom/bin", string.Empty);
+
+        var path = Program.BuildMacOsPath(existingPath);
+
+        path.ShouldBe(string.Join(separator,
+            "/usr/bin", "/custom/bin", "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/bin", "/usr/sbin", "/sbin"));
+    }
+
+    [Fact]
+    public void BuildMacOsPath_uses_default_paths_when_no_path_is_set()
+    {
+        Program.BuildMacOsPath(null).ShouldBe(string.Join(Path.PathSeparator,
+            "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"));
+    }
+
+    [Fact]
     public void StartHostAfterAvaloniaSetup_logs_startup_failure_at_critical_with_exception_details()
     {
         Mock<IHost> host = new(MockBehavior.Strict);
@@ -51,6 +72,26 @@ public sealed class ProgramStartupTests
             record.Message.Contains("Avalonia startup failed", StringComparison.Ordinal) &&
             exception.ToString().Contains("startup crash", StringComparison.Ordinal));
         host.Verify(x => x.StartAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void CreateHostBuilder_normalizes_explicit_null_settings_objects()
+    {
+        Should.NotThrow(() => Program.CreateHostBuilder(
+            [],
+            settingsOverride: new SettingsPersistenceData { Settings = null!, Appearance = null! }).Build());
+    }
+
+    [Fact]
+    public void starting_host_with_out_of_range_mcp_port_continues_without_mcp()
+    {
+        using var host = Program.CreateStartedHost(
+            [],
+            includeOptionalServices: false,
+            mcpPortOverride: -1,
+            mcpEnabledOverride: true);
+
+        host.Services.GetRequiredService<McpServerState>().BoundPort.ShouldBeNull();
     }
 
     private static InvalidOperationException CreateException(string message)

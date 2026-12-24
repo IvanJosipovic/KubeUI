@@ -1,6 +1,8 @@
 #if DEBUG
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Avalonia.Threading;
 using Irihi.Lingua;
@@ -28,6 +30,7 @@ public static class LinguaHotReload<TManager> where TManager : ILinguaHotReload
     /// Refreshes the manager if it participated in the metadata update.
     /// </summary>
     /// <param name="updatedTypes">Changed types, or null for a global update.</param>
+    [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Public API contract; the static generic bridge is intentional. Revisit in next major version.")]
     public static void UpdateApplication(Type[]? updatedTypes)
         => LinguaHotReload.UpdateApplication<TManager>(updatedTypes, static () => TManager.Reload());
 }
@@ -55,11 +58,25 @@ public static class LinguaHotReload
 
         if (Dispatcher.UIThread.CheckAccess())
         {
-            refresh();
+            SafeRefresh(refresh);
         }
         else
         {
-            Dispatcher.UIThread.Post(refresh);
+            Dispatcher.UIThread.Post(() => SafeRefresh(refresh));
+        }
+    }
+
+    private static void SafeRefresh(Action refresh)
+    {
+        try
+        {
+            refresh();
+        }
+        catch (InvalidOperationException exception)
+        {
+            // A changed key set needs regenerated properties. Report the restart requirement
+            // without throwing into the dispatcher and leaving the UI in a failed state.
+            Debug.WriteLine($"Lingua hot reload skipped: {exception.Message}");
         }
     }
 

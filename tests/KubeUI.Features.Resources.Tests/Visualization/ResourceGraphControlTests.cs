@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Avalonia.Markup.Declarative;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -18,7 +18,9 @@ using KubeUI.Features.Resources.Contracts;
 using KubeUI.Features.Resources.Icons;
 using KubeUI.Features.Resources.Visualization;
 using KubeUI.Kubernetes.Resources.Relationships;
+using Moq;
 using Shouldly;
+using SVCSystems.Avalonia.CSharpUI;
 
 namespace KubeUI.Features.Resources.Tests.Visualization;
 
@@ -82,6 +84,126 @@ public sealed class ResourceGraphControlTests
         iconService.Calls.ShouldBeGreaterThan(0);
         iconService.UiThreadCalls.ShouldBeGreaterThan(0);
         iconService.BackgroundThreadCalls.ShouldBe(0);
+    }
+
+    [AvaloniaFact]
+    public async Task graph_preparation_failure_is_reported_to_visualization_view_model()
+    {
+        var exception = new InvalidOperationException("graph preparation failed");
+        var iconService = new Mock<IResourceIconService>();
+        iconService.Setup(service => service.GetIcon(It.IsAny<GroupApiVersionKind>())).Throws(exception);
+        using VisualizationViewModel viewModel = new(new ResourceRelationshipBuilder());
+        using ResourceGraphControl control = new(iconService.Object)
+        {
+            DataContext = viewModel,
+            Graph = new ResourceRelationshipGraph([CreatePod("preparation-error")], []),
+        };
+
+        await WaitForAsync(() => ReferenceEquals(viewModel.Error, exception));
+
+        viewModel.ErrorMessage.ShouldBe("graph preparation failed");
+    }
+
+    [AvaloniaFact]
+    public async Task filtering_out_failed_graph_kind_clears_preparation_error()
+    {
+        using VisualizationViewModel viewModel = new(new ResourceRelationshipBuilder());
+        var pod = CreatePod("preparation-error");
+        await viewModel.ApplyGraphAsync(new ResourceRelationshipGraph([pod], []));
+
+        var exception = new InvalidOperationException("graph preparation failed");
+        var iconService = new FailOnceIconService(
+            Application.Current.GetRequiredTestService<IResourceIconService>(),
+            exception);
+        using ResourceGraphControl control = new(iconService) { DataContext = viewModel };
+        PropertyChangedEventHandler graphChanged = (_, args) =>
+        {
+            if (args.PropertyName == nameof(VisualizationViewModel.Graph))
+            {
+                control.Graph = viewModel.Graph;
+            }
+        };
+        viewModel.PropertyChanged += graphChanged;
+
+        var view = new VisualizationView { DataContext = viewModel };
+        using var window = Application.Current.CreateTestWindow(width: 1200, height: 700, content: view);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        control.Graph = viewModel.Graph;
+
+        try
+        {
+            await WaitForAsync(() => ReferenceEquals(viewModel.Error, exception));
+            viewModel.SelectedResourceTypes.Remove(V1Pod.KubeKind).ShouldBeTrue();
+            await WaitForAsync(() => viewModel.Graph!.Resources.Count == 0
+                && control.Area.LogicCore?.Graph?.VertexCount == 0);
+
+            TestScreenshot.CaptureIfEnabled(window, "Visualization_ErrorAfterFilter");
+            viewModel.Error.ShouldBeNull();
+        }
+        finally
+        {
+            viewModel.PropertyChanged -= graphChanged;
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task stale_graph_preparation_failure_is_not_reported()
+    {
+        using VisualizationViewModel viewModel = new(new ResourceRelationshipBuilder());
+        using ResourceGraphControl control = new() { DataContext = viewModel };
+        var preparationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowPreparationFailure = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exception = new InvalidOperationException("obsolete graph preparation failed");
+        var graph = new ResourceRelationshipGraph(
+            new BlockingThrowingReadOnlyList<IKubernetesObject<V1ObjectMeta>>(
+                exception,
+                preparationStarted,
+                allowPreparationFailure),
+            []);
+        control.Graph = graph;
+
+        try
+        {
+            await preparationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var obsoletePreparation = control.GraphPreparationTask.ShouldNotBeNull();
+            control.Graph = ResourceRelationshipGraph.Empty;
+            allowPreparationFailure.TrySetResult();
+            await obsoletePreparation.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+        }
+        finally
+        {
+            allowPreparationFailure.TrySetResult();
+        }
+
+        await WaitForAsync(() => control.Area.LogicCore?.Graph?.VertexCount == 0);
+        viewModel.Error.ShouldBeNull();
+    }
+
+    [AvaloniaFact]
+    public async Task successful_graph_preparation_does_not_clear_unrelated_error()
+    {
+        using VisualizationViewModel viewModel = new(new ResourceRelationshipBuilder());
+        var graph = new ResourceRelationshipGraph([CreatePod("preparation-error")], []);
+        await viewModel.ApplyGraphAsync(graph);
+        var preparationException = new InvalidOperationException("graph preparation failed");
+        using ResourceGraphControl control = new(new FailOnceIconService(
+            Application.Current.GetRequiredTestService<IResourceIconService>(),
+            preparationException))
+        {
+            DataContext = viewModel,
+            Graph = viewModel.Graph,
+        };
+
+        await WaitForAsync(() => ReferenceEquals(viewModel.Error, preparationException));
+        var unrelatedError = new InvalidOperationException("seed failed");
+        viewModel.Error = unrelatedError;
+        control.Graph = ResourceRelationshipGraph.Empty;
+        await WaitForAsync(() => control.Area.LogicCore?.Graph?.VertexCount == 0);
+
+        viewModel.Error.ShouldBeSameAs(unrelatedError);
     }
 
     [AvaloniaFact]
@@ -588,6 +710,7 @@ public sealed class ResourceGraphControlTests
 
         var factory = Application.Current.GetRequiredTestService<IFactory>();
         var layout = factory.CreateLayout();
+        layout.ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents");
         documents.ShouldNotBeNull();
@@ -600,7 +723,7 @@ public sealed class ResourceGraphControlTests
         await WaitForAsync(() => firstView.Graph!.Resources.Any(resource => resource.Name() == pod.Name()));
 
         factory.CloseDockable(firstView);
-        documents.VisibleDockables.ShouldNotContain(firstView);
+        documents.VisibleDockables.ShouldNotBeNull().ShouldNotContain(firstView);
 
         var reopenedView = Application.Current.GetRequiredTestService<VisualizationViewModel>();
         reopenedView.Initialize(cluster);
@@ -1258,7 +1381,7 @@ public sealed class ResourceGraphControlTests
         await cluster.Runtime.DeleteAsync(intermediate, TestContext.Current.CancellationToken);
 
         await WaitForAsync(() => viewModel.Graph!.Relationships.Contains(direct));
-        viewModel.Graph.Resources.ShouldNotContain(resource => resource.Name() == intermediate.Name());
+        viewModel.Graph.ShouldNotBeNull().Resources.ShouldNotContain(resource => resource.Name() == intermediate.Name());
         builder.BuildCount.ShouldBeGreaterThan(1);
     }
 
@@ -1669,6 +1792,7 @@ public sealed class ResourceGraphControlTests
         using VisualizationViewModel viewModel = new(builder);
         viewModel.Initialize(cluster);
         await builder.WaitForInitialBuildAsync();
+        await WaitForAsync(() => !viewModel.IsRebuildPendingOrRunning);
 
         await cluster.Runtime.AddOrUpdateResource(CreatePodForApi("pending"));
         await builder.WaitForAdditionStartedAsync();
@@ -2293,10 +2417,12 @@ public sealed class ResourceGraphControlTests
             await WaitForAsync(() => control.Area.VertexList.Count == initialPods.Count);
 
             control.Graph = new ResourceRelationshipGraph(expandedPods, []);
-            await WaitForAsync(() => control.Area.VertexList.Count == expandedPods.Count);
+            // This test intentionally builds 520 GraphX vertex controls; on a loaded CI
+            // machine the dispatcher can take well over 30s to finish the layout.
+            await WaitForAsync(() => control.Area.VertexList.Count == expandedPods.Count, timeoutMs: 60_000);
 
             control.Dispose();
-            await WaitForAsync(() => control.Area.IsDisposed);
+            await WaitForAsync(() => control.Area.IsDisposed, timeoutMs: 60_000);
         }
         finally
         {
@@ -2675,7 +2801,7 @@ public sealed class ResourceGraphControlTests
             while (!_initialBuild.Task.IsCompleted)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await TestApplicationExtensions.WaitForUiAsync();
+                await TestApplicationExtensions.WaitForUiAsync(cancellationToken);
                 if (DateTime.UtcNow >= deadline)
                 {
                     throw new TimeoutException("Timed out waiting for the initial visualization build.");
@@ -2847,6 +2973,35 @@ public sealed class ResourceGraphControlTests
 
             return inner.GetIcon(resourceKind);
         }
+    }
+
+    private sealed class FailOnceIconService(IResourceIconService inner, Exception exception) : IResourceIconService
+    {
+        private int _calls;
+
+        public IImage GetIcon(GroupApiVersionKind resourceKind)
+            => Interlocked.Increment(ref _calls) == 1
+                ? throw exception
+                : inner.GetIcon(resourceKind);
+    }
+
+    private sealed class BlockingThrowingReadOnlyList<T>(
+        Exception exception,
+        TaskCompletionSource preparationStarted,
+        TaskCompletionSource allowPreparationFailure) : IReadOnlyList<T>
+    {
+        public int Count => 1;
+
+        public T this[int index] => throw exception;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            preparationStarted.TrySetResult();
+            allowPreparationFailure.Task.GetAwaiter().GetResult();
+            throw exception;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class TestDynamicResource : IKubernetesObject<V1ObjectMeta>

@@ -16,8 +16,18 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<ClusterWorkspace> _logger;
     private readonly ConcurrentDictionary<GroupApiVersionKind, IClusterResourceConfig> _resourceConfigs = new();
+    private readonly ConcurrentDictionary<string, long> _customResourceDefinitionRevisions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, long> _customResourceDefinitionObservedGenerations = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly SemaphoreSlim _discoveryReconcileGate = new(1, 1);
+    private static readonly GroupApiVersionKind[] BootstrapClusterScopeKinds =
+    [
+        GroupApiVersionKind.From<V1Namespace>(),
+        GroupApiVersionKind.From<V1CustomResourceDefinition>(),
+        GroupApiVersionKind.From<V1ClusterRole>(),
+        GroupApiVersionKind.From<V1ClusterRoleBinding>(),
+    ];
+
     private static readonly GroupApiVersionKind[] PermissionWatchKinds =
     [
         GroupApiVersionKind.From<V1ClusterRole>(),
@@ -30,6 +40,7 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
 
     private readonly Lock _connectLock = new();
     private readonly PermissionRefreshCoordinator _permissionRefreshCoordinator;
+    private long _customResourceDefinitionRevision;
     private volatile bool _disposed;
     private volatile bool _workspaceStateInitialized;
     private long _connectGeneration;
@@ -54,7 +65,13 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
             CanRefreshPermissions,
             cancellationToken => Task.Delay(PermissionRefreshDebounce, cancellationToken),
             _disposeCancellation.Token,
-            exception => _logger.LogDebug(exception, "Unable to refresh permissions for cluster {ClusterName}", Runtime.Name));
+            exception =>
+            {
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug(exception, "Unable to refresh permissions for cluster {ClusterName}", Runtime.Name);
+                }
+            });
 
         SubscribeRuntime();
         SubscribeNamespaces();
@@ -111,7 +128,10 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogDebug(ex, "Connection initialization ended while disabling cluster {ClusterName}", Runtime.Name);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                    {
+                        _logger.LogDebug(ex, "Connection initialization ended while disabling cluster {ClusterName}", Runtime.Name);
+                    }
                 }
             }
 
@@ -145,6 +165,9 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
 
     /// <summary>Raised when a custom resource definition changes in the runtime.</summary>
     public event Action<ClusterWorkspace>? CustomResourceDefinitionChanged;
+
+    /// <summary>Raised after a custom-resource kind is removed from the workspace.</summary>
+    public event Action<ClusterWorkspace, GroupApiVersionKind>? CustomResourceDefinitionRemoved;
 
     private Activity? StartWorkspaceActivity(string activityName, ActivityKind activityKind = ActivityKind.Internal)
     {
@@ -192,7 +215,10 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(ex, "Prior cluster connection ended before a replacement connection started for {ClusterName}", Runtime.Name);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug(ex, "Prior cluster connection ended before a replacement connection started for {ClusterName}", Runtime.Name);
+                }
             }
         }
 
@@ -328,7 +354,10 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
             if (!IsConnectGenerationCurrent(connectGeneration))
             {
                 await WaitForDisabledDisconnectAsync().ConfigureAwait(false);
-                _logger.LogDebug(ex, "Ignoring error from stale connection attempt for cluster {ClusterName}", Runtime.Name);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug(ex, "Ignoring error from stale connection attempt for cluster {ClusterName}", Runtime.Name);
+                }
                 return;
             }
 
@@ -386,6 +415,9 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
     {
         using var activity = StartWorkspaceActivity(nameof(UpdateResourceConfigsPermissionsAndEvaluateAsync));
 
+        await Runtime.Permissions.RefreshAuthorizationSnapshotAsync(_disposeCancellation.Token).ConfigureAwait(false);
+        await RefreshBootstrapClusterScopePermissionsAsync().ConfigureAwait(false);
+
         var orderBatches = (resourceConfigs ?? GetResourceConfigs())
             .GroupBy(static config => config.Order)
             .OrderBy(static batch => batch.Key);
@@ -418,22 +450,60 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
         }
     }
 
-    private async Task UpdateResourceConfigPermissionsAsync(IClusterResourceConfig resourceConfig)
+    private async Task RefreshBootstrapClusterScopePermissionsAsync()
     {
-        foreach (var request in resourceConfig.AuthorizationRequests().Distinct())
+        foreach (var kind in BootstrapClusterScopeKinds)
         {
-            await Runtime.Permissions.UpdatePermissionsAllNamespaceAsync(
-                request.ResourceKind,
-                resourceConfig.IsNamespaced,
-                request.Verb,
-                request.Subresource).ConfigureAwait(false);
+            if (Runtime.IsResourceNamespaced(kind))
+            {
+                continue;
+            }
+
+            await Runtime.Permissions.UpdateCanI(kind, Verb.List).ConfigureAwait(false);
+            await Runtime.Permissions.UpdateCanI(kind, Verb.Watch).ConfigureAwait(false);
+        }
+
+        foreach (var resourceConfig in GetResourceConfigs())
+        {
+            if (resourceConfig.IsNamespaced)
+            {
+                continue;
+            }
+
+            await Runtime.Permissions.UpdateCanI(resourceConfig.Kind, Verb.List).ConfigureAwait(false);
+            await Runtime.Permissions.UpdateCanI(resourceConfig.Kind, Verb.Watch).ConfigureAwait(false);
         }
     }
 
     private async Task UpdateResourceConfigPermissionsAndEvaluateAsync(IClusterResourceConfig resourceConfig)
     {
-        await UpdateResourceConfigPermissionsAsync(resourceConfig).ConfigureAwait(false);
+        await Runtime.Permissions.RefreshAuthorizationSnapshotAsync(_disposeCancellation.Token).ConfigureAwait(false);
+        if (resourceConfig.IsNamespaced)
+        {
+            await RefreshNamespacedConfigFallbackAsync(resourceConfig).ConfigureAwait(false);
+        }
+
         await EvaluateResourceConfigAccessCoreAsync(resourceConfig).ConfigureAwait(false);
+    }
+
+    private async Task RefreshNamespacedConfigFallbackAsync(IClusterResourceConfig resourceConfig)
+    {
+        foreach (var ns in Runtime.Namespaces)
+        {
+            var @namespace = ns.Name();
+            if (string.IsNullOrWhiteSpace(@namespace))
+            {
+                continue;
+            }
+
+            if (!IsConnectGenerationCurrent(Volatile.Read(ref _connectGeneration)))
+            {
+                return;
+            }
+
+            await Runtime.Permissions.UpdateCanI(resourceConfig.Kind, Verb.List, @namespace).ConfigureAwait(false);
+            await Runtime.Permissions.UpdateCanI(resourceConfig.Kind, Verb.Watch, @namespace).ConfigureAwait(false);
+        }
     }
 
     private async Task WaitForDisabledDisconnectAsync()
@@ -550,6 +620,8 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
         }
 
         _permissionRefreshCoordinator.Dispose();
+        _customResourceDefinitionRevisions.Clear();
+        _customResourceDefinitionObservedGenerations.Clear();
         _disposeCancellation.Cancel();
         _disposeCancellation.Dispose();
     }
@@ -630,7 +702,10 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
         catch (Exception ex)
         {
             Activity.Current?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            _logger.LogDebug(ex, "Unable to evaluate permissions for {Kind}", resourceConfig.Kind);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Unable to evaluate permissions for {Kind}", resourceConfig.Kind);
+            }
         }
     }
 
@@ -668,12 +743,15 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
                 && resourceConfig.PermissionsLoaded
                 && resourceConfig.CanListAndWatch)
             {
-                await EnsureResourceSeededAsync(resourceConfig, generation).ConfigureAwait(false);
+                await EnsureResourceSeededAsync(resourceConfig, generation, waitForReady: true).ConfigureAwait(false);
             }
         }
     }
 
-    private async Task EnsureResourceSeededAsync(IClusterResourceConfig resourceConfig, long? generation = null)
+    private async Task EnsureResourceSeededAsync(
+        IClusterResourceConfig resourceConfig,
+        long? generation = null,
+        bool waitForReady = false)
     {
         using var activity = StartWorkspaceActivity(nameof(EnsureResourceSeededAsync));
 
@@ -688,7 +766,7 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
             return;
         }
 
-        await resourceConfig.SeedResource().ConfigureAwait(false);
+        await resourceConfig.SeedResource(waitForReady, _disposeCancellation.Token).ConfigureAwait(false);
     }
 
     private void NotifyResourceConfigProcessed(IClusterResourceConfig resourceConfig)
@@ -731,7 +809,7 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
 
     private void OnNamespacesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        _permissionRefreshCoordinator.Request(PermissionRefreshScope.Namespaces);
+        _permissionRefreshCoordinator.Request(PermissionRefreshScope.All);
     }
 
     private void OnRuntimePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -756,6 +834,9 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
     /// <summary>Removes discovery-backed resource configs when the runtime disconnects.</summary>
     private void ResetWorkspaceState()
     {
+        _customResourceDefinitionRevisions.Clear();
+        _customResourceDefinitionObservedGenerations.Clear();
+
         var removedCustomResourceKinds = _resourceConfigs
             .Where(static pair => pair.Value.IsCustomResource)
             .Select(static pair => pair.Key)
@@ -780,11 +861,110 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
         if (Array.IndexOf(PermissionWatchKinds, resourceKind) >= 0)
         {
             _permissionRefreshCoordinator.Request(PermissionRefreshScope.All);
+            return;
         }
 
-        if (item is V1CustomResourceDefinition)
+        if (item is not V1CustomResourceDefinition crd)
         {
+            return;
+        }
+
+        var definitionName = crd.Name() ?? string.Empty;
+        if (eventType == WatchEventType.Deleted)
+        {
+            RemoveCustomResourceDefinition(definitionName, crd);
+            _customResourceDefinitionRevisions.TryRemove(definitionName, out _);
+            _customResourceDefinitionObservedGenerations.TryRemove(definitionName, out _);
             CustomResourceDefinitionChanged?.Invoke(this);
+            return;
+        }
+
+        if (!crd.TryGetResourceKind(out _))
+        {
+            return;
+        }
+
+        if (eventType == WatchEventType.Modified
+            && crd.Metadata?.Generation is long observedGeneration
+            && observedGeneration > 0
+            && _customResourceDefinitionObservedGenerations.TryGetValue(definitionName, out var previousGeneration)
+            && previousGeneration == observedGeneration)
+        {
+            return;
+        }
+
+        CustomResourceDefinitionChanged?.Invoke(this);
+        if (crd.Metadata?.Generation is long generation && generation > 0)
+        {
+            _customResourceDefinitionObservedGenerations[definitionName] = generation;
+        }
+
+        var revision = Interlocked.Increment(ref _customResourceDefinitionRevision);
+        _customResourceDefinitionRevisions[definitionName] = revision;
+        _ = ProcessCustomResourceDefinitionAsync(crd, definitionName, revision);
+    }
+
+    private async Task ProcessCustomResourceDefinitionAsync(
+        V1CustomResourceDefinition crd,
+        string definitionName,
+        long revision)
+    {
+        using var activity = StartWorkspaceActivity(nameof(ProcessCustomResourceDefinitionAsync));
+        activity?.SetTag("kubernetes.crd.name", crd.Name());
+
+        try
+        {
+            if (!crd.TryGetResourceKind(out var kind) || crd.Spec is not { } spec)
+            {
+                return;
+            }
+
+            var resourceConfig = _serviceProvider.GetRequiredService<IClusterCustomResourceConfigFactory>().Create(
+                new ApiDiscoveryResource(kind, string.Equals(spec.Scope, "Namespaced", StringComparison.Ordinal), "Current", []));
+            resourceConfig.Initialize(this);
+            resourceConfig.Configure(crd);
+            await UpdateResourceConfigPermissionsAndEvaluateAsync(resourceConfig).ConfigureAwait(false);
+
+            if (!resourceConfig.CanListAndWatch)
+            {
+                return;
+            }
+
+            if (!_customResourceDefinitionRevisions.TryGetValue(definitionName, out var currentRevision)
+                || currentRevision != revision)
+            {
+                return;
+            }
+
+            RemoveOtherCustomResourceVersions(resourceConfig.Kind);
+            _resourceConfigs[resourceConfig.Kind] = resourceConfig;
+            NotifyResourceConfigProcessed(resourceConfig);
+        }
+        catch (OperationCanceledException) when (_disposeCancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            _logger.LogError(ex, "Error processing custom resource definition {Crd}", crd.Name());
+        }
+    }
+
+    private void RemoveCustomResourceDefinition(string definitionName, V1CustomResourceDefinition crd)
+    {
+        var removedKinds = _resourceConfigs
+            .Where(pair => pair.Value.IsCustomResource
+                && (string.Equals(pair.Value.CustomResourceDefinition?.Name(), definitionName, StringComparison.Ordinal)
+                    || (!string.IsNullOrEmpty(crd.Spec?.Group)
+                        && !string.IsNullOrEmpty(crd.Spec.Names?.Kind)
+                        && string.Equals(pair.Key.Group, crd.Spec.Group, StringComparison.Ordinal)
+                        && string.Equals(pair.Key.Kind, crd.Spec.Names.Kind, StringComparison.Ordinal))))
+            .Select(static pair => pair.Key)
+            .ToArray();
+
+        foreach (var kind in removedKinds)
+        {
+            RemoveCustomResourceConfig(kind);
         }
     }
 
@@ -949,6 +1129,7 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
     private void NotifyCustomResourceRemoved(GroupApiVersionKind kind)
     {
         CustomResourceRemoved?.Invoke(this, kind);
+        CustomResourceDefinitionRemoved?.Invoke(this, kind);
     }
 
     private void UpdateClusterColor()
