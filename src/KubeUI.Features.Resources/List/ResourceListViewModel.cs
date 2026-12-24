@@ -262,7 +262,9 @@ public partial class ResourceListViewModel<[DynamicallyAccessedMembers(Dynamical
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.InvokeAsync(SetNamespaceFilter).GetAwaiter().GetResult();
+            // Do not block a background caller: workspace teardown can be waiting on that
+            // thread while the UI thread waits for the same work to finish.
+            Dispatcher.UIThread.Post(SetNamespaceFilter);
             return;
         }
 

@@ -13,6 +13,7 @@ using KubeUI.App.Shell.Main;
 using KubeUI.Features.Clusters.Cloud.Aks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace KubeUI.App.Tests.App.Shell;
@@ -97,6 +98,22 @@ public sealed class MainViewModelTests
         requestCount.ShouldBe(2);
     }
 
+    [Fact]
+    public async Task automatic_update_check_logs_and_observes_background_failures()
+    {
+        var exception = new InvalidOperationException("update source failed");
+        var logger = new CapturingLogger<MainViewModel>();
+
+        await MainViewModel.RunAutomaticUpdateCheckAsync(
+            () => Task.FromException(exception),
+            logger);
+
+        logger.Records.ShouldContain(record =>
+            record.Level == LogLevel.Warning
+            && ReferenceEquals(record.Exception, exception)
+            && record.Message.Contains("Automatic update check failed", StringComparison.Ordinal));
+    }
+
     private sealed class StubHttpMessageHandler(
         Func<HttpRequestMessage, CancellationToken, HttpStatusCode> responseFactory) : HttpMessageHandler
     {
@@ -108,6 +125,27 @@ public sealed class MainViewModelTests
             return Task.FromResult(new HttpResponseMessage(responseFactory(request, cancellationToken)));
         }
     }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<LogRecord> Records { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Records.Add(new LogRecord(logLevel, exception, formatter(state, exception)));
+        }
+    }
+
+    private sealed record LogRecord(LogLevel Level, Exception? Exception, string Message);
 
     [AvaloniaFact]
     public async Task floating_home_can_be_docked_as_document()

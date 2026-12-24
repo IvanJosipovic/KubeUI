@@ -37,6 +37,20 @@ public class ClusterManagerTests
     }
 
     [Fact]
+    public async Task LoadClustersAsync_does_not_throw_for_a_malformed_default_kubeconfig()
+    {
+        using var directory = new TemporaryDirectory();
+        var kubeConfigPath = Path.Combine(directory.Path, "config");
+        await File.WriteAllTextAsync(kubeConfigPath, "not: [valid", TestContext.Current.CancellationToken);
+        await using var scope = CreateManager(new KubernetesTestSettingsStore(), kubeConfigPath, directory.Path);
+
+        await Should.NotThrowAsync(() => scope.Manager.LoadClustersAsync(TestContext.Current.CancellationToken));
+
+        scope.Dispatcher.Drain();
+        scope.Manager.Clusters.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task LoadFromConfig_MarshalsClusterAdditionsThroughDispatcher()
     {
         var dispatcher = new RecordingThreadDispatcher();
