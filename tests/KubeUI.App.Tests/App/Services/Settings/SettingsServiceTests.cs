@@ -79,6 +79,15 @@ public sealed class SettingsServiceTests
     }
 
     [Fact]
+    public void settings_service_uses_default_preview_features_when_persisted_value_is_null()
+    {
+        var service = CreateService(new AppSettings { PreviewFeatures = null! });
+
+        service.Settings.PreviewFeatures.ShouldNotBeNull();
+        service.Settings.PreviewFeatures.Hubble.ShouldBeFalse();
+    }
+
+    [Fact]
     public void settings_loader_clamps_invalid_appearance_font_sizes()
     {
         var appearance = new AppearanceSettings
