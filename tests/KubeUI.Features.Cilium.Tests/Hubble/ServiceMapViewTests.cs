@@ -493,7 +493,11 @@ public sealed class ServiceMapViewTests
                 .Any(edgeBounds => !beforeEdgeBounds.Contains(edgeBounds)),
             timeoutMs: 10_000,
             cancellationToken: TestContext.Current.CancellationToken,
-            beforePoll: () => Dispatcher.UIThread.RunJobs());
+            beforePoll: () =>
+            {
+                Dispatcher.UIThread.RunJobs();
+                graphControl.Area.UpdateLayout();
+            });
 
         foreach (var algorithm in Enum.GetValues<LayoutAlgorithmTypeEnum>())
         {
