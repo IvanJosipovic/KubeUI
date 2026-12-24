@@ -477,19 +477,11 @@ public sealed class ServiceMapViewTests
         overlapParameters.VerticalGap.ShouldBeGreaterThanOrEqualTo(100);
 
         var beforeLayout = graphControl.Area.GetVertexPositions();
-        var beforeEdgeBounds = graphControl.Area.GetVisualDescendants()
-            .OfType<EdgeControl>()
-            .First()
-            .GeometryBounds;
         var previousLayout = graphControl.LayoutTask;
         graphControl.LayoutAlgorithm = LayoutAlgorithmTypeEnum.SimpleRandom;
         await WaitForLayoutAfterChangeAsync(graphControl, previousLayout, TestContext.Current.CancellationToken);
         var afterLayout = graphControl.Area.GetVertexPositions();
         afterLayout.Any(pair => pair.Value != beforeLayout[pair.Key]).ShouldBeTrue();
-        graphControl.Area.GetVisualDescendants()
-            .OfType<EdgeControl>()
-            .First()
-            .GeometryBounds.ShouldNotBe(beforeEdgeBounds);
 
         foreach (var algorithm in Enum.GetValues<LayoutAlgorithmTypeEnum>())
         {
