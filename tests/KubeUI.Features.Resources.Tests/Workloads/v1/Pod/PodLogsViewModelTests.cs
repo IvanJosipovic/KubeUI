@@ -2792,6 +2792,26 @@ public sealed class PodLogsViewModelTests
     }
 
     [AvaloniaFact]
+    public async Task Stale_scope_selection_should_not_index_an_empty_scope_list()
+    {
+        using var workspace = await Application.Current.CreateClusterAsync();
+        using var viewModel = CreateViewModel(workspace.Runtime, new RecordingPodLogStreamClient());
+        viewModel.SetScope(CreatePod("current", "default", "current-uid", containers: ["app"]), V1Pod.KubeKind);
+        var staleSelection = new PodLogScopeSelectionItem(
+            CreatePod("stale", "default", "stale-uid", containers: ["app"]),
+            V1Pod.KubeKind,
+            "stale");
+
+        viewModel.SelectedScopeItems.Clear();
+        Should.NotThrow(() => viewModel.SelectedScopeItems.Add(staleSelection));
+        Dispatcher.UIThread.RunJobs();
+
+        viewModel.ScopeItems.ShouldBeEmpty();
+        viewModel.SelectedScopeItems.ShouldBeEmpty();
+        viewModel.Object.ShouldBeNull();
+    }
+
+    [AvaloniaFact]
     public async Task Resource_selector_clear_should_keep_an_intentional_empty_logs_state()
     {
         using var workspace = await Application.Current.CreateClusterAsync();

@@ -83,7 +83,23 @@ public sealed partial class MainViewModel : ViewModelBase
             Layout = layout;
         }
 
-        _ = Task.Run(() => CheckForUpdatesAsync(showNoUpdatesPrompt: false));
+        _ = Task.Run(() => RunAutomaticUpdateCheckAsync(
+            () => CheckForUpdatesAsync(showNoUpdatesPrompt: false),
+            _logger));
+    }
+
+    internal static async Task RunAutomaticUpdateCheckAsync(
+        Func<Task> updateCheck,
+        ILogger<MainViewModel> logger)
+    {
+        try
+        {
+            await updateCheck().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Automatic update check failed.");
+        }
     }
 
     [ObservableProperty]

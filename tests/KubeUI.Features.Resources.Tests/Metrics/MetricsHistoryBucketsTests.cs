@@ -96,6 +96,23 @@ public sealed class MetricsHistoryBucketsTests
         bars[1].Value.ShouldBe(0);
         bars[1].Height.ShouldBe(0);
     }
+
+    [Fact]
+    public void CreateBars_ignores_non_finite_samples()
+    {
+        var bucketStart = new DateTimeOffset(2024, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var points = new[]
+        {
+            new MetricPoint(bucketStart.AddSeconds(10), double.NaN),
+            new MetricPoint(bucketStart.AddMinutes(5).AddSeconds(10), double.PositiveInfinity),
+            new MetricPoint(bucketStart.AddMinutes(10).AddSeconds(10), double.NegativeInfinity),
+        };
+
+        var bars = MetricsHistoryBuckets.CreateBars(points, bucketStart.AddHours(1), limit: null, chartHeight: 100);
+
+        bars.ShouldAllBe(bar => double.IsFinite(bar.Value) && double.IsFinite(bar.Height));
+        bars.ShouldAllBe(bar => bar.Value == 0 && bar.Height == 0);
+    }
 }
 
 /// <summary>
