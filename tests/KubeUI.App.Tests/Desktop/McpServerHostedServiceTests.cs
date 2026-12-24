@@ -622,6 +622,28 @@ public sealed class McpServerHostTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(65536)]
+    public async Task desktop_host_continues_when_mcp_port_is_out_of_range(int port)
+    {
+        using var host = Program.CreateStartedHost(
+            [],
+            includeOptionalServices: false,
+            mcpPortOverride: port,
+            mcpEnabledOverride: true);
+
+        try
+        {
+            host.Services.GetRequiredService<IMcpServerState>().BoundPort.ShouldBeNull();
+            host.Services.GetService<IServer>().ShouldBeNull();
+        }
+        finally
+        {
+            await host.StopAsync(CancellationToken.None);
+        }
+    }
+
     [Fact]
     public async Task host_startup_records_the_bound_port_when_the_configured_port_is_available()
     {

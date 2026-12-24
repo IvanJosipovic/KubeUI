@@ -46,6 +46,40 @@ public sealed class KubernetesOpenApiSchemaLoaderTests
     }
 
     [Fact]
+    public async Task EnsureAsync_times_out_when_the_openapi_index_never_responds()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await using var cluster = await CreateClusterAsync(config =>
+        {
+            config.HttpHandlerFactory = () => [new HangingOpenApiIndexHandler()];
+        });
+        var catalog = new KubernetesOpenApiSchemaCatalog();
+        using var loader = new KubernetesOpenApiSchemaLoader(
+            catalog,
+            NullLogger.Instance,
+            TimeSpan.FromMilliseconds(200));
+        var loadTask = loader.EnsureAsync((k8s.Kubernetes)cluster.Client!, "fake", cancellation.Token);
+
+        try
+        {
+            (await loadTask.WaitAsync(
+                TimeSpan.FromSeconds(2),
+                TestContext.Current.CancellationToken)).ShouldBeFalse();
+        }
+        finally
+        {
+            cancellation.Cancel();
+            try
+            {
+                await loadTask;
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+            }
+        }
+    }
+
+    [Fact]
     public async Task EnsureAsync_performs_one_load_attempt_per_call()
     {
         await using var cluster = await new TestClusterGenerator().CreateAsync(
@@ -160,6 +194,25 @@ public sealed class KubernetesOpenApiSchemaLoaderTests
             }
 
             return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    private sealed class HangingOpenApiIndexHandler : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (request.RequestUri?.AbsolutePath == "/openapi/v3")
+            {
+                var pendingResponse = new TaskCompletionSource<HttpResponseMessage>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+                using var cancellation = cancellationToken.Register(
+                    () => pendingResponse.TrySetCanceled(cancellationToken));
+                return await pendingResponse.Task.ConfigureAwait(false);
+            }
+
+            return await base.SendAsync(request, cancellationToken);
         }
     }
 
