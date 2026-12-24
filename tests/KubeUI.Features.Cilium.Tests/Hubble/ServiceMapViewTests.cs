@@ -479,8 +479,8 @@ public sealed class ServiceMapViewTests
         var beforeLayout = graphControl.Area.GetVertexPositions();
         var beforeEdgeBounds = graphControl.Area.GetVisualDescendants()
             .OfType<EdgeControl>()
-            .First()
-            .GeometryBounds;
+            .Select(static edge => edge.GeometryBounds)
+            .ToHashSet();
         var previousLayout = graphControl.LayoutTask;
         graphControl.LayoutAlgorithm = LayoutAlgorithmTypeEnum.SimpleRandom;
         await WaitForLayoutAfterChangeAsync(graphControl, previousLayout, TestContext.Current.CancellationToken);
@@ -488,8 +488,8 @@ public sealed class ServiceMapViewTests
         afterLayout.Any(pair => pair.Value != beforeLayout[pair.Key]).ShouldBeTrue();
         graphControl.Area.GetVisualDescendants()
             .OfType<EdgeControl>()
-            .First()
-            .GeometryBounds.ShouldNotBe(beforeEdgeBounds);
+            .Select(static edge => edge.GeometryBounds)
+            .ShouldContain(edgeBounds => !beforeEdgeBounds.Contains(edgeBounds));
 
         foreach (var algorithm in Enum.GetValues<LayoutAlgorithmTypeEnum>())
         {
