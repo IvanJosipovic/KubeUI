@@ -31,6 +31,7 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
     private readonly Dictionary<ResourceIdentity, ResourceGraphVertex> _vertices = [];
     private VisualizationViewModel? _viewModel;
     private Exception? _graphPreparationError;
+    private Task? _graphPreparationTask;
     private Task? _graphGenerationTask;
     private CancellationTokenSource? _graphPreparationCancellation;
     private CancellationTokenSource? _layoutCancellation;
@@ -59,6 +60,8 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
     internal GraphArea<ResourceGraphVertex, ResourceGraphEdge, BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge>> Area => _area;
 
     internal ZoomControl ZoomControl => _zoomControl;
+
+    internal Task? GraphPreparationTask => _graphPreparationTask;
 
     internal bool HasGeneratedGraph => _hasGeneratedGraph && (_graphGenerationTask is null || _graphGenerationTask.IsCompleted);
 
@@ -133,7 +136,7 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
         var version = Interlocked.Increment(ref _graphPreparationVersion);
         var graph = Graph;
         var cluster = _viewModel?.Cluster;
-        _ = PrepareGraphAsync(graph, cluster, version, cancellation);
+        _graphPreparationTask = PrepareGraphAsync(graph, cluster, version, cancellation);
     }
 
     private async Task PrepareGraphAsync(

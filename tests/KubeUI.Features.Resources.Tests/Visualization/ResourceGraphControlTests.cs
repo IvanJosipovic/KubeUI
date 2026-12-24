@@ -167,7 +167,11 @@ public sealed class ResourceGraphControlTests
         try
         {
             await preparationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            var obsoletePreparation = control.GraphPreparationTask.ShouldNotBeNull();
             control.Graph = ResourceRelationshipGraph.Empty;
+            allowPreparationFailure.TrySetResult();
+            await obsoletePreparation.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
         }
         finally
         {

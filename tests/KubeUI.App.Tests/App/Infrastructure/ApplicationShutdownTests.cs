@@ -136,16 +136,20 @@ public sealed class ApplicationShutdownTests
     }
 
     [Fact]
-    public void ui_thread_exception_flushes_telemetry_without_stopping_host()
+    public async Task ui_thread_exception_flushes_telemetry_without_stopping_host()
     {
         var hostLifetime = new Mock<IHostApplicationLifetime>();
         using var loggerProvider = new CapturingLoggerProvider();
         using var services = CreateServices(hostLifetime.Object, loggerProvider);
         using var app = new TestApp(services);
+        var telemetryFlusher = services.GetRequiredService<RecordingTelemetryFlusher>();
         var exception = CreateException("ui failure");
 
         app.HandleUiThreadException(exception);
 
+        await telemetryFlusher.FlushCompleted.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.Current.CancellationToken);
         app.TelemetryWasFlushed.ShouldBeTrue();
         loggerProvider.Records.ShouldContain(record =>
             record.LogLevel == LogLevel.Critical &&
@@ -321,10 +325,17 @@ public sealed class ApplicationShutdownTests
     private sealed class RecordingTelemetryFlusher : IApplicationTelemetryFlusher
     {
         private int _flushCount;
+        private readonly TaskCompletionSource _flushCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int FlushCount => Volatile.Read(ref _flushCount);
 
-        public void TryFlush() => Interlocked.Increment(ref _flushCount);
+        public Task FlushCompleted => _flushCompleted.Task;
+
+        public void TryFlush()
+        {
+            Interlocked.Increment(ref _flushCount);
+            _flushCompleted.TrySetResult();
+        }
     }
 
     private sealed class BlockingTelemetryFlusher(
