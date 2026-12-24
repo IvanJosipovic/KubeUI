@@ -168,15 +168,13 @@ public sealed class ResourceListViewSelectionTests
     }
 
     private static async Task<DynamicTableView> WaitForDockTableAsync(Window window)
-    {
-        return await TestWait.UntilValueAsync(
+        => await TestWait.UntilValueAsync(
             () => window.GetVisualDescendants().OfType<DynamicTableView>()
                 .FirstOrDefault(table => table.GetVisualDescendants().OfType<TableViewRow>().Count() == 10),
             TimeSpan.FromSeconds(5),
             cancellationToken: TestContext.Current.CancellationToken,
             beforePoll: () => Dispatcher.UIThread.RunJobs())
             ?? throw new TimeoutException("Docked resource list table did not reattach with ten rows.");
-    }
 
     private static void SelectTenRows(Window window, DynamicTableView table)
     {
