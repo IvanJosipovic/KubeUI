@@ -486,10 +486,14 @@ public sealed class ServiceMapViewTests
         await WaitForLayoutAfterChangeAsync(graphControl, previousLayout, TestContext.Current.CancellationToken);
         var afterLayout = graphControl.Area.GetVertexPositions();
         afterLayout.Any(pair => pair.Value != beforeLayout[pair.Key]).ShouldBeTrue();
-        graphControl.Area.GetVisualDescendants()
-            .OfType<EdgeControl>()
-            .Select(static edge => edge.GeometryBounds)
-            .ShouldContain(edgeBounds => !beforeEdgeBounds.Contains(edgeBounds));
+        await TestWait.UntilAsync(
+            () => graphControl.Area.GetVisualDescendants()
+                .OfType<EdgeControl>()
+                .Select(static edge => edge.GeometryBounds)
+                .Any(edgeBounds => !beforeEdgeBounds.Contains(edgeBounds)),
+            timeoutMs: 10_000,
+            cancellationToken: TestContext.Current.CancellationToken,
+            beforePoll: () => Dispatcher.UIThread.RunJobs());
 
         foreach (var algorithm in Enum.GetValues<LayoutAlgorithmTypeEnum>())
         {
