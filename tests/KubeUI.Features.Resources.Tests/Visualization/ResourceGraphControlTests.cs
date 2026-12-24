@@ -17,6 +17,7 @@ using KubeUI.Features.Resources.Contracts;
 using KubeUI.Features.Resources.Icons;
 using KubeUI.Features.Resources.Visualization;
 using KubeUI.Kubernetes.Resources.Relationships;
+using Moq;
 using Shouldly;
 using SVCSystems.Avalonia.CSharpUI;
 
@@ -82,6 +83,24 @@ public sealed class ResourceGraphControlTests
         iconService.Calls.ShouldBeGreaterThan(0);
         iconService.UiThreadCalls.ShouldBeGreaterThan(0);
         iconService.BackgroundThreadCalls.ShouldBe(0);
+    }
+
+    [AvaloniaFact]
+    public async Task graph_preparation_failure_is_reported_to_visualization_view_model()
+    {
+        var exception = new InvalidOperationException("graph preparation failed");
+        var iconService = new Mock<IResourceIconService>();
+        iconService.Setup(service => service.GetIcon(It.IsAny<GroupApiVersionKind>())).Throws(exception);
+        using VisualizationViewModel viewModel = new(new ResourceRelationshipBuilder());
+        using ResourceGraphControl control = new(iconService.Object)
+        {
+            DataContext = viewModel,
+            Graph = new ResourceRelationshipGraph([CreatePod("preparation-error")], []),
+        };
+
+        await WaitForAsync(() => ReferenceEquals(viewModel.Error, exception));
+
+        viewModel.ErrorMessage.ShouldBe("graph preparation failed");
     }
 
     [AvaloniaFact]

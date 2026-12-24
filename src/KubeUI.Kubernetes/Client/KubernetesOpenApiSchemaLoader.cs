@@ -13,6 +13,7 @@ public sealed class KubernetesOpenApiSchemaLoader : IDisposable
 {
     private readonly KubernetesOpenApiSchemaCatalog _catalog;
     private readonly ILogger _logger;
+    private readonly TimeSpan _requestTimeout;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, OpenApiDocument> _activeDocuments = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string?> _activeHashes = new(StringComparer.Ordinal);
@@ -27,9 +28,19 @@ public sealed class KubernetesOpenApiSchemaLoader : IDisposable
     public KubernetesOpenApiSchemaLoader(
         KubernetesOpenApiSchemaCatalog catalog,
         ILogger logger)
+        : this(catalog, logger, TimeSpan.FromSeconds(30))
+    {
+    }
+
+    internal KubernetesOpenApiSchemaLoader(
+        KubernetesOpenApiSchemaCatalog catalog,
+        ILogger logger,
+        TimeSpan requestTimeout)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(requestTimeout, TimeSpan.Zero);
+        _requestTimeout = requestTimeout;
     }
 
     /// <summary>Loads all referenced documents; returns <see langword="false"/> when any was skipped.</summary>
@@ -39,7 +50,9 @@ public sealed class KubernetesOpenApiSchemaLoader : IDisposable
         using var authenticatedClient = new HttpClient(credentialsHandler)
         {
             BaseAddress = client.BaseUri,
-            Timeout = Timeout.InfiniteTimeSpan,
+            // An unresponsive API server must not hold the loader gate forever: the initial
+            // load is fire-and-forget, and later YAML hover awaits the same gate.
+            Timeout = _requestTimeout,
         };
 
         using var indexResponse = await authenticatedClient.GetAsync(

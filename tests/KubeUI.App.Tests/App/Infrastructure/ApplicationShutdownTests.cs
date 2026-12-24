@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Dock.Model.Core;
 using KubeUI.App.Infrastructure;
@@ -7,6 +8,7 @@ using KubeUI.App.Infrastructure.Presentation;
 using KubeUI.Features.Clusters.Error;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shouldly;
 
@@ -33,6 +35,40 @@ public sealed class ApplicationShutdownTests
         stopping.Cancel();
 
         shutdownRequested.ShouldBeTrue();
+    }
+
+    [AvaloniaFact]
+    public async Task host_stops_while_dispatcher_is_available_before_desktop_shutdown()
+    {
+        var dispatcherWorkCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowHostStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var shutdownRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = new Mock<IHost>();
+        host.Setup(x => x.StopAsync(It.IsAny<CancellationToken>()))
+            .Returns(async (CancellationToken cancellationToken) =>
+            {
+                await Dispatcher.UIThread.InvokeAsync(dispatcherWorkCompleted.SetResult);
+                await allowHostStop.Task.WaitAsync(cancellationToken);
+            });
+
+        var stopTask = KubeUI.Desktop.Program.StopHostAndShutdownAvaloniaAsync(host.Object, () =>
+        {
+            Dispatcher.UIThread.CheckAccess().ShouldBeTrue();
+            shutdownRequested.TrySetResult();
+        });
+
+        try
+        {
+            await dispatcherWorkCompleted.Task.WaitAsync(TestContext.Current.CancellationToken);
+            shutdownRequested.Task.IsCompleted.ShouldBeFalse();
+        }
+        finally
+        {
+            allowHostStop.TrySetResult();
+        }
+
+        await stopTask.WaitAsync(TestContext.Current.CancellationToken);
+        await shutdownRequested.Task.WaitAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -116,6 +152,33 @@ public sealed class ApplicationShutdownTests
             ReferenceEquals(record.Exception, exception) &&
             exception.ToString().Contains("ui failure", StringComparison.Ordinal));
         hostLifetime.Verify(x => x.StopApplication(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ui_thread_exception_does_not_wait_for_telemetry_flush()
+    {
+        var flushStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFlush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new ApplicationErrorHandler(
+            NullLogger<ApplicationErrorHandler>.Instance,
+            new BlockingTelemetryFlusher(flushStarted, releaseFlush),
+            new NoOpClusterErrorDocumentPresenter());
+
+        var reportTask = Task.Run(() => handler.ReportUnhandledException(
+            CreateException("blocked telemetry"),
+            isTerminating: false), TestContext.Current.CancellationToken);
+
+        try
+        {
+            await flushStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+            reportTask.IsCompleted.ShouldBeTrue();
+        }
+        finally
+        {
+            releaseFlush.TrySetResult();
+        }
+
+        await reportTask.WaitAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -234,6 +297,24 @@ public sealed class ApplicationShutdownTests
         public int FlushCount => Volatile.Read(ref _flushCount);
 
         public void TryFlush() => Interlocked.Increment(ref _flushCount);
+    }
+
+    private sealed class BlockingTelemetryFlusher(
+        TaskCompletionSource flushStarted,
+        TaskCompletionSource releaseFlush) : IApplicationTelemetryFlusher
+    {
+        public void TryFlush()
+        {
+            flushStarted.TrySetResult();
+            releaseFlush.Task.GetAwaiter().GetResult();
+        }
+    }
+
+    private sealed class NoOpClusterErrorDocumentPresenter : IClusterErrorDocumentPresenter
+    {
+        public void Show(string error)
+        {
+        }
     }
 
     private sealed class DisposedServiceProvider : IServiceProvider
