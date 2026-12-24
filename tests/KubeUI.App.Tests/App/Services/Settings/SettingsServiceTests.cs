@@ -1,5 +1,6 @@
 using KubeUI.App.Options;
 using KubeUI.App.Services.Settings;
+using KubeUI.Features.AI.Mcp;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shouldly;
@@ -65,12 +66,58 @@ public sealed class SettingsServiceTests
         service.SaveCount.ShouldBe(2);
     }
 
-    private static RecordingSettingsService CreateService(AppSettings settings)
+    [Fact]
+    public void explicit_null_settings_and_appearance_fall_back_to_defaults()
+    {
+        var persistence = new Mock<ISettingsPersistence>();
+        persistence.Setup(value => value.Load())
+            .Returns(() => new SettingsPersistenceData { Settings = null!, Appearance = null! });
+        var service = new RecordingSettingsService(persistence.Object);
+
+        service.Settings.ShouldNotBeNull();
+        service.Appearance.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void settings_loader_clamps_invalid_appearance_font_sizes()
+    {
+        var appearance = new AppearanceSettings
+        {
+            FontSize = 0,
+            ConsoleFontSize = -1,
+        };
+        var service = CreateService(new AppSettings(), appearance);
+
+        service.Appearance.FontSize.ShouldBe(8m);
+        service.Appearance.ConsoleFontSize.ShouldBe(8m);
+    }
+
+    [Fact]
+    public void malformed_persisted_mcp_grants_are_removed_instead_of_becoming_all_cluster_grants()
+    {
+        var settings = new AppSettings
+        {
+            McpExternalClientGrants =
+            [
+                new McpExternalClientGrant(
+                    "invalid",
+                    "broken grant",
+                    new string('0', 64),
+                    DateTimeOffset.UtcNow,
+                    null!),
+            ],
+        };
+        var service = CreateService(settings);
+
+        service.Settings.McpExternalClientGrants.ShouldBeEmpty();
+    }
+
+    private static RecordingSettingsService CreateService(AppSettings settings, AppearanceSettings? appearance = null)
     {
         var persistence = new Mock<ISettingsPersistence>();
         persistence
             .Setup(value => value.Load())
-            .Returns(() => new SettingsPersistenceData { Settings = settings });
+            .Returns(() => new SettingsPersistenceData { Settings = settings, Appearance = appearance ?? new() });
         return new RecordingSettingsService(persistence.Object);
     }
 

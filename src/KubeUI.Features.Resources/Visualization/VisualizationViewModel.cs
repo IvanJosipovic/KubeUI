@@ -1051,6 +1051,10 @@ public sealed partial class VisualizationViewModel : ViewModelBase, IInitializeC
         catch (OperationCanceledException)
         {
         }
+        catch (Exception exception)
+        {
+            ReportError(exception);
+        }
     }
 
     private void ReportError(Exception exception)
@@ -1071,7 +1075,7 @@ public sealed partial class VisualizationViewModel : ViewModelBase, IInitializeC
 
     internal void ReportGraphError(Exception exception) => ReportError(exception);
 
-    private static async Task SeedResourceOffUiThreadAsync(IClusterResourceConfig resourceConfig)
+    internal async Task SeedResourceOffUiThreadAsync(IClusterResourceConfig resourceConfig)
     {
         try
         {
@@ -1079,6 +1083,10 @@ public sealed partial class VisualizationViewModel : ViewModelBase, IInitializeC
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception exception)
+        {
+            ReportError(exception);
         }
     }
 

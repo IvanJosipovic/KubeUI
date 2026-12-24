@@ -141,63 +141,73 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
         int version,
         CancellationTokenSource cancellation)
     {
-        var prepared = await Task.Run(
-            () => CreatePreparedGraph(graph, cluster, cancellation.Token),
-            cancellation.Token).ConfigureAwait(false);
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
+        try
         {
-            if (_disposed
-                || _isDetached
-                || version != _graphPreparationVersion
-                || cancellation.IsCancellationRequested)
-            {
-                return;
-            }
+            var prepared = await Task.Run(
+                () => CreatePreparedGraph(graph, cluster, cancellation.Token),
+                cancellation.Token).ConfigureAwait(false);
 
-            var incremental = VisualRoot != null && _logicCore.Graph != null && !_rebuildFromAttachment;
-            _rebuildFromAttachment = false;
-            if (incremental)
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                ApplyGraphChanges(Graph ?? ResourceRelationshipGraph.Empty);
-                return;
-            }
-
-            _hasGeneratedGraph = false;
-            var wasEmpty = _vertices.Count == 0;
-            _vertices.Clear();
-            foreach (var resource in prepared.Resources)
-            {
-                var icon = _iconService.GetIcon(GetResourceKind(resource.Resource, prepared.Cluster));
-                var vertex = CreateVertex(resource.Resource, prepared.Cluster, icon);
-                _vertices.Add(vertex.Identity, vertex);
-            }
-
-            if (wasEmpty && _vertices.Count > 0)
-            {
-                _zoomAfterGeneration = true;
-            }
-
-            BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge> graph = new();
-            foreach (var vertex in _vertices.Values)
-            {
-                graph.AddVertex(vertex);
-            }
-
-            foreach (var relationship in prepared.Relationships)
-            {
-                if (TryCreateEdge(relationship, _vertices, out var edge))
+                if (_disposed
+                    || _isDetached
+                    || version != _graphPreparationVersion
+                    || cancellation.IsCancellationRequested)
                 {
-                    graph.AddEdge(edge);
+                    return;
                 }
-            }
 
-            _logicCore.Graph = graph;
-            if (VisualRoot != null)
-            {
-                QueueGraphGeneration();
-            }
-        }, DispatcherPriority.Background);
+                var incremental = VisualRoot != null && _logicCore.Graph != null && !_rebuildFromAttachment;
+                _rebuildFromAttachment = false;
+                if (incremental)
+                {
+                    ApplyGraphChanges(Graph ?? ResourceRelationshipGraph.Empty);
+                    return;
+                }
+
+                _hasGeneratedGraph = false;
+                var wasEmpty = _vertices.Count == 0;
+                _vertices.Clear();
+                foreach (var resource in prepared.Resources)
+                {
+                    var icon = _iconService.GetIcon(GetResourceKind(resource.Resource, prepared.Cluster));
+                    var vertex = CreateVertex(resource.Resource, prepared.Cluster, icon);
+                    _vertices.Add(vertex.Identity, vertex);
+                }
+
+                if (wasEmpty && _vertices.Count > 0)
+                {
+                    _zoomAfterGeneration = true;
+                }
+
+                BidirectionalGraph<ResourceGraphVertex, ResourceGraphEdge> graph = new();
+                foreach (var vertex in _vertices.Values)
+                {
+                    graph.AddVertex(vertex);
+                }
+
+                foreach (var relationship in prepared.Relationships)
+                {
+                    if (TryCreateEdge(relationship, _vertices, out var edge))
+                    {
+                        graph.AddEdge(edge);
+                    }
+                }
+
+                _logicCore.Graph = graph;
+                if (VisualRoot != null)
+                {
+                    QueueGraphGeneration();
+                }
+            }, DispatcherPriority.Background);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            _viewModel?.ReportGraphError(exception);
+        }
     }
 
     private PreparedGraph CreatePreparedGraph(

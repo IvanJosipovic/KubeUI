@@ -165,6 +165,26 @@ public sealed class MetricsServiceTests
     }
 
     [Fact]
+    public async Task InitializeAsync_tolerates_metrics_lists_with_null_items()
+    {
+        using var api = CreateMetricsServerApi();
+        using var client = CreateFakeClient(api, out var handler);
+        handler.PodMetricsResponse = """{"apiVersion":"metrics.k8s.io/v1beta1","kind":"PodMetricsList","items":null}""";
+        handler.NodeMetricsResponse = """{"apiVersion":"metrics.k8s.io/v1beta1","kind":"NodeMetricsList","items":null}""";
+        var settings = new TestClusterSettingsStore(new ClusterMetricsSettings
+        {
+            MetricsServiceType = MetricsServiceType.KubernetesMetricsServer,
+        });
+        using var service = CreateMetricsService(settings, new FakePrometheusQueryClient());
+        await using var cluster = CreateCluster("metrics-server-null-items-cluster", service, settings, client);
+
+        await service.InitializeAsync(cluster, TestContext.Current.CancellationToken);
+
+        service.KubernetesPodMetrics.ShouldBeEmpty();
+        service.KubernetesNodeMetrics.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task SyncKubernetesMetricsAsync_appends_recent_samples_and_removes_samples_older_than_one_hour()
     {
         using var api = CreateMetricsServerApi();

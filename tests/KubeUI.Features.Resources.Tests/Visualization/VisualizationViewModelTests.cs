@@ -1,15 +1,33 @@
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using k8s;
 using k8s.Models;
 using KubernetesClient.Informer.Client;
+using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Features.Resources.Visualization;
 using KubeUI.Kubernetes.Resources.Relationships;
+using Moq;
 using Shouldly;
 
 namespace KubeUI.Features.Resources.Tests.Visualization;
 
 public sealed class VisualizationViewModelTests
 {
+    [AvaloniaFact]
+    public async Task seed_failure_is_reported_as_visualization_error()
+    {
+        var exception = new InvalidOperationException("resource seed failed");
+        var resourceConfig = new Mock<IClusterResourceConfig>();
+        resourceConfig.Setup(config => config.SeedResource(false)).ThrowsAsync(exception);
+        using VisualizationViewModel viewModel = new(new ResourceRelationshipBuilder());
+
+        await Should.NotThrowAsync(() => viewModel.SeedResourceOffUiThreadAsync(resourceConfig.Object));
+        await Dispatcher.UIThread.InvokeAsync(static () => { });
+
+        viewModel.Error.ShouldBeSameAs(exception);
+        viewModel.ErrorMessage.ShouldBe("resource seed failed");
+    }
+
     [AvaloniaFact]
     public async Task namespace_selection_follows_cluster_until_unlinked_then_relinks()
     {
