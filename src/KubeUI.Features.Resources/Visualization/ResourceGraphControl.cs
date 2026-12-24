@@ -30,6 +30,7 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
     private readonly IResourceIconService _iconService;
     private readonly Dictionary<ResourceIdentity, ResourceGraphVertex> _vertices = [];
     private VisualizationViewModel? _viewModel;
+    private Exception? _graphPreparationError;
     private Task? _graphGenerationTask;
     private CancellationTokenSource? _graphPreparationCancellation;
     private CancellationTokenSource? _layoutCancellation;
@@ -149,10 +150,7 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                if (_disposed
-                    || _isDetached
-                    || version != _graphPreparationVersion
-                    || cancellation.IsCancellationRequested)
+                if (!IsCurrentGraphPreparation(version, cancellation))
                 {
                     return;
                 }
@@ -162,6 +160,7 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
                 if (incremental)
                 {
                     ApplyGraphChanges(Graph ?? ResourceRelationshipGraph.Empty);
+                    ClearGraphPreparationError();
                     return;
                 }
 
@@ -195,6 +194,7 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
                 }
 
                 _logicCore.Graph = graph;
+                ClearGraphPreparationError();
                 if (VisualRoot != null)
                 {
                     QueueGraphGeneration();
@@ -206,7 +206,30 @@ public sealed partial class ResourceGraphControl : UserControl, IDisposable, IGr
         }
         catch (Exception exception)
         {
-            _viewModel?.ReportGraphError(exception);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (IsCurrentGraphPreparation(version, cancellation))
+                {
+                    _graphPreparationError = exception;
+                    _viewModel?.ReportGraphPreparationError(exception);
+                }
+            }, DispatcherPriority.Background);
+        }
+    }
+
+    private bool IsCurrentGraphPreparation(int version, CancellationTokenSource cancellation)
+        => !_disposed
+            && !_isDetached
+            && version == _graphPreparationVersion
+            && !cancellation.IsCancellationRequested;
+
+    private void ClearGraphPreparationError()
+    {
+        var error = _graphPreparationError;
+        _graphPreparationError = null;
+        if (error is not null)
+        {
+            _viewModel?.ClearGraphPreparationError(error);
         }
     }
 

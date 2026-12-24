@@ -175,6 +175,7 @@ public class SettingsService : ObservableObject, ISettingsService, IClusterSetti
 
     private void HookSettings(AppSettings settings)
     {
+        settings.PreviewFeatures ??= new();
         ValidateMcpGrants(settings);
 
         if (_hookedSettings is not null)

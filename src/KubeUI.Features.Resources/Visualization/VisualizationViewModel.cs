@@ -34,6 +34,7 @@ public sealed partial class VisualizationViewModel : ViewModelBase, IInitializeC
     private readonly VisualizationIncrementalUpdateCoordinator _incrementalUpdateCoordinator;
     private readonly ObservableCollection<V1Namespace> _localSelectedNamespaces = [];
     private ResourceRelationshipGraph _completeGraph = ResourceRelationshipGraph.Empty;
+    private Exception? _graphPreparationError;
     private IReadOnlyList<IKubernetesObject<V1ObjectMeta>> _previewResources = [];
     private VisualizationScope? _scope;
     private bool _fullBuildRunning;
@@ -1074,6 +1075,26 @@ public sealed partial class VisualizationViewModel : ViewModelBase, IInitializeC
     }
 
     internal void ReportGraphError(Exception exception) => ReportError(exception);
+
+    internal void ReportGraphPreparationError(Exception exception)
+    {
+        _graphPreparationError = exception;
+        ReportError(exception);
+    }
+
+    internal void ClearGraphPreparationError(Exception exception)
+    {
+        if (!ReferenceEquals(_graphPreparationError, exception))
+        {
+            return;
+        }
+
+        _graphPreparationError = null;
+        if (ReferenceEquals(Error, exception))
+        {
+            Error = null;
+        }
+    }
 
     internal async Task SeedResourceOffUiThreadAsync(IClusterResourceConfig resourceConfig)
     {

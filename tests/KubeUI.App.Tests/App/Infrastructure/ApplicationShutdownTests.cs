@@ -171,7 +171,34 @@ public sealed class ApplicationShutdownTests
         try
         {
             await flushStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
-            reportTask.IsCompleted.ShouldBeTrue();
+            await reportTask.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            releaseFlush.TrySetResult();
+        }
+
+        await reportTask.WaitAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task terminating_exception_waits_for_telemetry_flush()
+    {
+        var flushStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFlush = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new ApplicationErrorHandler(
+            NullLogger<ApplicationErrorHandler>.Instance,
+            new BlockingTelemetryFlusher(flushStarted, releaseFlush),
+            new NoOpClusterErrorDocumentPresenter());
+
+        var reportTask = Task.Run(() => handler.ReportUnhandledException(
+            CreateException("blocked fatal telemetry"),
+            isTerminating: true), TestContext.Current.CancellationToken);
+
+        try
+        {
+            await flushStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            reportTask.IsCompleted.ShouldBeFalse();
         }
         finally
         {
@@ -192,6 +219,7 @@ public sealed class ApplicationShutdownTests
 
         app.RecordUnhandledException(exception, isTerminating: true);
 
+        services.GetRequiredService<RecordingTelemetryFlusher>().FlushCount.ShouldBe(1);
         loggerProvider.Records.ShouldContain(record =>
             record.LogLevel == LogLevel.Critical &&
             ReferenceEquals(record.Exception, exception) &&

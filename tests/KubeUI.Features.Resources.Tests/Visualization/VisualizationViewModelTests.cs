@@ -13,6 +13,20 @@ namespace KubeUI.Features.Resources.Tests.Visualization;
 
 public sealed class VisualizationViewModelTests
 {
+    [Fact]
+    public void clearing_stale_graph_preparation_error_preserves_newer_error()
+    {
+        using VisualizationViewModel viewModel = new(new ResourceRelationshipBuilder());
+        var staleError = new InvalidOperationException("stale graph preparation failed");
+        var currentError = new InvalidOperationException("current graph preparation failed");
+
+        viewModel.ReportGraphPreparationError(staleError);
+        viewModel.ReportGraphPreparationError(currentError);
+        viewModel.ClearGraphPreparationError(staleError);
+
+        viewModel.Error.ShouldBeSameAs(currentError);
+    }
+
     [AvaloniaFact]
     public async Task seed_failure_is_reported_as_visualization_error()
     {

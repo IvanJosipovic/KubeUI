@@ -13,10 +13,16 @@ internal sealed class ApplicationErrorHandler(
     {
         logger.LogCritical(exception, "Unhandled exception (terminating: {IsTerminating})", isTerminating);
 
-        // UI-thread exceptions reach this handler from the dispatcher. ForceFlush can wait on
-        // three exporters, so keep that wait off the UI thread; terminating shutdown still
-        // flushes synchronously through ApplicationShutdownCoordinator.RequestShutdown.
-        _ = Task.Run(telemetryFlusher.TryFlush);
+        if (isTerminating)
+        {
+            telemetryFlusher.TryFlush();
+        }
+        else
+        {
+            // UI-thread exceptions reach this handler from the dispatcher. ForceFlush can wait
+            // on three exporters, so keep non-terminating reports off the UI thread.
+            _ = Task.Run(telemetryFlusher.TryFlush);
+        }
     }
 
     public void HandleKubernetesExecStdError(string? error)
