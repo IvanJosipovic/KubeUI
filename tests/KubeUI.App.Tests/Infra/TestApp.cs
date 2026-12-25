@@ -186,7 +186,7 @@ public class TestApp : KubeUIApplication, IDisposable
             services.Replace(ServiceDescriptor.Singleton<IKubeConfigPathProvider>(
                 new KubernetesTestKubeConfigPathProvider(kubeConfigPath)));
             configureServices?.Invoke(services);
-        });
+        }, settingsOverride: new TestSettingsPersistence().Load());
 
         var host = builder.Build();
         return host;
