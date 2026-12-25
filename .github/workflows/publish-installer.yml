@@ -36,13 +36,13 @@ jobs:
             runs-on: windows-latest
             packParams: '--msi'
             signingParams: --azureTrustedSignFile metadata.json --verbose --signExclude \.dll$
-            icon: src/KubeUI.Avalonia/Assets/icon.ico
+            icon: src/KubeUI.Foundation/Assets/icon.ico
           - rid: win-arm64
             fileName: KubeUI.Desktop.exe
             runs-on: windows-latest
             packParams: '--msi'
             signingParams: --azureTrustedSignFile metadata.json --verbose --signExclude \.dll$
-            icon: src/KubeUI.Avalonia/Assets/icon.ico
+            icon: src/KubeUI.Foundation/Assets/icon.ico
           - rid: linux-x64
             fileName: KubeUI.Desktop
             runs-on: ubuntu-latest
@@ -58,13 +58,13 @@ jobs:
             runs-on: macos-latest
             packParams: --plist src/KubeUI.Desktop/info.plist
             signingParams: '--signAppIdentity "Developer ID Application: Ivan Josipovic" --signInstallIdentity "Developer ID Installer: Ivan Josipovic" --notaryProfile "velopack-profile" --keychain $RUNNER_TEMP/app-signing.keychain-db --signEntitlements src/KubeUI.Desktop/entitlements.entitlements'
-            icon: src/KubeUI.Avalonia/Assets/icon.icns
+            icon: src/KubeUI.Foundation/Assets/icon.icns
           - rid: osx-arm64
             fileName: KubeUI.Desktop
             runs-on: macos-latest
             packParams: --plist src/KubeUI.Desktop/info.plist
             signingParams: '--signAppIdentity "Developer ID Application: Ivan Josipovic" --signInstallIdentity "Developer ID Installer: Ivan Josipovic" --notaryProfile "velopack-profile" --keychain $RUNNER_TEMP/app-signing.keychain-db --signEntitlements src/KubeUI.Desktop/entitlements.entitlements'
-            icon: src/KubeUI.Avalonia/Assets/icon.icns
+            icon: src/KubeUI.Foundation/Assets/icon.icns
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,13 +86,17 @@ jobs:
       - name: Install Velopack
         shell: pwsh
         run: |
-          $csprojPath = "src/KubeUI.Avalonia/KubeUI.Avalonia.csproj"
+          $packagesPropsPath = "Directory.Packages.props"
 
-          [xml]$csprojXml = Get-Content -Path $csprojPath
+          [xml]$packagesPropsXml = Get-Content -Raw -Path $packagesPropsPath
 
-          $velopackVersion = $csprojXml.Project.ItemGroup.PackageReference |
+          $velopackVersion = $packagesPropsXml.Project.ItemGroup.PackageVersion |
              Where-Object { $_.Include -eq "Velopack" } |
              Select-Object -ExpandProperty Version
+
+          if ([string]::IsNullOrWhiteSpace($velopackVersion)) {
+            throw "Velopack version was not found in $packagesPropsPath."
+          }
 
           dotnet tool install -g vpk --version $velopackVersion
 
