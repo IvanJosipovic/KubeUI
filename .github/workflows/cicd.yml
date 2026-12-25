@@ -8,28 +8,84 @@ on:
 concurrency:
   group: release
   cancel-in-progress: false
-  queue: max
+  queue: single
 
 permissions: {}
 
 jobs:
   release-please:
     name: Prepare Release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      version: ${{ steps.release.outputs.version }}
-      tag: ${{ steps.release.outputs.tag_name }}
-      sha: ${{ steps.release.outputs.sha }}
-      notes: ${{ steps.release.outputs.body }}
+      release_created: ${{ steps.resolve.outputs.release_created }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      notes: ${{ steps.resolve.outputs.body }}
     steps:
       - name: Release Please
         id: release
         uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+
+      - name: Resolve pending release
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_CREATED: ${{ steps.release.outputs.release_created }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          RELEASE_BODY: ${{ steps.release.outputs.body }}
+        run: |
+          set -euo pipefail
+
+          version="$RELEASE_VERSION"
+          tag="$RELEASE_TAG"
+          sha="$RELEASE_SHA"
+          body="$RELEASE_BODY"
+
+          if [[ "$RELEASE_CREATED" != "true" ]]; then
+            manifest="$(gh api "repos/$GH_REPO/contents/.release-please-manifest.json?ref=$GITHUB_SHA" --jq '.content' | tr -d '\n')"
+            version="$(printf '%s' "$manifest" | base64 --decode | jq -er '."."')"
+            tag="v$version"
+            releases="$(gh api "repos/$GH_REPO/releases?per_page=100" | jq -c --arg tag "$tag" '[.[] | select(.draft == true and .tag_name == $tag)]')"
+            release_count="$(jq -er 'length' <<<"$releases")"
+
+            if [[ "$release_count" -eq 0 ]]; then
+              echo "release_created=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            if [[ "$release_count" -ne 1 ]]; then
+              echo "::error::Expected one pending draft for $tag, found $release_count."
+              exit 1
+            fi
+
+            sha="$(jq -er '.[0].target_commitish' <<<"$releases")"
+            body="$(jq -er '.[0].body' <<<"$releases")"
+            status="$(gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq -r '.status')"
+
+            if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
+              echo "::error::Pending release $tag targets $sha, which is not an ancestor of $GITHUB_SHA."
+              exit 1
+            fi
+          fi
+
+          {
+            echo "release_created=true"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "sha=$sha"
+            echo "body<<__KUBEUI_RELEASE_BODY__"
+            printf '%s\n' "$body"
+            echo "__KUBEUI_RELEASE_BODY__"
+          } >> "$GITHUB_OUTPUT"
 
   build-test:
     name: Build & Test
@@ -78,7 +134,7 @@ jobs:
           RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" --jq '.draft' | grep -qx true
+          gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx true
           test -n "$(find dist -type f -print -quit)"
           find dist -type f -print0 | xargs -0 -r gh release upload "$RELEASE_TAG" --clobber
           gh release edit "$RELEASE_TAG" --draft=false
