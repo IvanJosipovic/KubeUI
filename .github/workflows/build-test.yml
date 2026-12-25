@@ -32,7 +32,7 @@ jobs:
               ${{ runner.os }}-nuget-
 
       - name: Build
-        run: dotnet build --configuration Release --tl:off -clp:ErrorsOnly
+        run: dotnet build --configuration Release
 
       - name: Test
         run: |
@@ -86,7 +86,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
-          node-version: current
+          node-version-file: website/.nvmrc
           cache: npm
           cache-dependency-path: website/package-lock.json
 
