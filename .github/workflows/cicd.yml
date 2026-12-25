@@ -69,7 +69,7 @@ jobs:
 
             sha="$(jq -er '.[0].target_commitish' <<<"$releases")"
             body="$(jq -er '.[0].body' <<<"$releases")"
-            status="$(gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq -r '.status')"
+            status="$(gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq '.status')"
 
             if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
               echo "::error::Pending release $tag targets $sha, which is not an ancestor of $GITHUB_SHA."
