@@ -6,6 +6,10 @@ on:
       package_version:
         type: string
         required: true
+      source_ref:
+        type: string
+        required: false
+        default: ""
       release_notes:
         type: string
         required: false
@@ -63,6 +67,9 @@ jobs:
             icon: src/KubeUI.Foundation/Assets/icon.icns
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
 
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
@@ -80,16 +87,16 @@ jobs:
       - name: Install Velopack
         shell: pwsh
         run: |
-          $propsPath = "Directory.Packages.props"
+          $packagesPropsPath = "Directory.Packages.props"
 
-          [xml]$propsXml = Get-Content -Path $propsPath
+          [xml]$packagesPropsXml = Get-Content -Raw -Path $packagesPropsPath
 
-          $velopackVersion = $propsXml.Project.ItemGroup.PackageVersion |
+          $velopackVersion = $packagesPropsXml.Project.ItemGroup.PackageVersion |
              Where-Object { $_.Include -eq "Velopack" } |
              Select-Object -ExpandProperty Version
 
-          if (-not $velopackVersion) {
-            throw "Velopack PackageVersion not found in $propsPath"
+          if ([string]::IsNullOrWhiteSpace($velopackVersion)) {
+            throw "Velopack version was not found in $packagesPropsPath."
           }
 
           dotnet tool install -g vpk --version $velopackVersion
@@ -177,7 +184,7 @@ jobs:
 
       - name: Download Releases
         if: inputs.download_releases
-        run: vpk download github --outputDir "packed" --channel ${{ matrix.rid }} --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} ${{ github.ref != 'refs/heads/main' && '--pre' || '' }}
+        run: vpk download github --outputDir "packed" --channel ${{ matrix.rid }} --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create Package
         run: vpk pack --outputDir "packed" --channel ${{ matrix.rid }} --runtime ${{ matrix.rid }} --packId "KubeUI" --packVersion "${{ inputs.package_version }}" --packDir "src/KubeUI.Desktop/bin/publish" --packAuthors "Ivan Josipovic" --packTitle "KubeUI" --releaseNotes "CHANGELOG.md" --mainExe "${{ matrix.fileName }}" --icon "${{ matrix.icon }}" ${{ matrix.packParams }} ${{ inputs.enable_code_signing && matrix.signingParams || '' }}
@@ -194,3 +201,4 @@ jobs:
         with:
           name: ${{ matrix.rid }}-artifacts
           path: packed
+          if-no-files-found: error
