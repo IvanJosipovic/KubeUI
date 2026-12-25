@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -17,6 +18,7 @@ using KubeUI.Features.Resources.Contracts;
 using KubeUI.Features.Resources.Icons;
 using KubeUI.Features.Resources.Visualization;
 using KubeUI.Kubernetes.Resources.Relationships;
+using Moq;
 using Shouldly;
 using SVCSystems.Avalonia.CSharpUI;
 
@@ -2851,6 +2853,35 @@ public sealed class ResourceGraphControlTests
 
             return inner.GetIcon(resourceKind);
         }
+    }
+
+    private sealed class FailOnceIconService(IResourceIconService inner, Exception exception) : IResourceIconService
+    {
+        private int _calls;
+
+        public IImage GetIcon(GroupApiVersionKind resourceKind)
+            => Interlocked.Increment(ref _calls) == 1
+                ? throw exception
+                : inner.GetIcon(resourceKind);
+    }
+
+    private sealed class BlockingThrowingReadOnlyList<T>(
+        Exception exception,
+        TaskCompletionSource preparationStarted,
+        TaskCompletionSource allowPreparationFailure) : IReadOnlyList<T>
+    {
+        public int Count => 1;
+
+        public T this[int index] => throw exception;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            preparationStarted.TrySetResult();
+            allowPreparationFailure.Task.GetAwaiter().GetResult();
+            throw exception;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class TestDynamicResource : IKubernetesObject<V1ObjectMeta>

@@ -72,7 +72,8 @@ public sealed class MRDiffDetectionViewModelTests
         using var yamlViewModel = new ResourceYamlViewModel(
             NullLogger<ResourceYamlViewModel>.Instance,
             yamlSerializer.Object,
-            yamlValidationService.Object);
+            yamlValidationService.Object,
+            Application.Current.GetRequiredTestService<IResourceAppearanceSettings>());
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(provider => provider.GetService(typeof(ResourceYamlViewModel)))
             .Returns(yamlViewModel);

@@ -1,6 +1,7 @@
 using KubeUI.App.Options;
 using KubeUI.App.Services.Settings;
 using KubeUI.Desktop;
+using KubeUI.Features.AI.Mcp;
 using KubeUI.Kubernetes.Serialization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -70,6 +71,26 @@ public sealed class ProgramStartupTests
             record.Message.Contains("Avalonia startup failed", StringComparison.Ordinal) &&
             exception.ToString().Contains("startup crash", StringComparison.Ordinal));
         host.Verify(x => x.StartAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void CreateHostBuilder_normalizes_explicit_null_settings_objects()
+    {
+        Should.NotThrow(() => Program.CreateHostBuilder(
+            [],
+            settingsOverride: new SettingsPersistenceData { Settings = null!, Appearance = null! }).Build());
+    }
+
+    [Fact]
+    public void starting_host_with_out_of_range_mcp_port_continues_without_mcp()
+    {
+        using var host = Program.CreateStartedHost(
+            [],
+            includeOptionalServices: false,
+            mcpPortOverride: -1,
+            mcpEnabledOverride: true);
+
+        host.Services.GetRequiredService<McpServerState>().BoundPort.ShouldBeNull();
     }
 
     private static InvalidOperationException CreateException(string message)

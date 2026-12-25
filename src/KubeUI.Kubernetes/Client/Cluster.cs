@@ -63,6 +63,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     private ConcurrentBag<Task> _resourceInformerTasks = [];
     private IDisposable? _namespaceSubscription;
 
+    internal TimeSpan ResourceInformerShutdownTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
     public ConcurrentDictionary<GroupApiVersionKind, object> Objects { get; } = [];
 
     internal int ActiveResourceInformerTaskCount => _resourceInformerTasks.Count(static task => !task.IsCompleted);
@@ -1232,6 +1234,9 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         Interlocked.Exchange(ref _namespaceSubscription, null)?.Dispose();
     }
 
+    internal void TrackResourceInformerTask(Task informerTask)
+        => _resourceInformerTasks.Add(informerTask);
+
     private async Task StopResourceInformersAsync()
     {
         var cancellationTokenSource = Interlocked.Exchange(ref _resourceInformerCancellationTokenSource, null);
@@ -1247,7 +1252,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         var informerTasks = Interlocked.Exchange(ref _resourceInformerTasks, []).ToArray();
         try
         {
-            using var shutdownTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var shutdownTimeout = new CancellationTokenSource(ResourceInformerShutdownTimeout);
             await Task.WhenAll(informerTasks).WaitAsync(shutdownTimeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationTokenSource?.IsCancellationRequested == true)
