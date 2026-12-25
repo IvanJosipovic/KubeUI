@@ -1,7 +1,8 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using Helm.NET;
-using KubeUI.Kubernetes;
+using KubeUI.Features.Helm.Helm;
 using Moq;
 
 namespace KubeUI.Documentation.Tests.Infra;
@@ -152,7 +153,7 @@ internal static class HelmWalkthroughService
         var helmHome = Path.Combine(
             Path.GetTempPath(),
             "kubeui-docs-helm",
-            Environment.ProcessId.ToString(),
+            Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
             Guid.NewGuid().ToString("N"));
         var configDirectory = Path.Combine(helmHome, "config");
         var cacheDirectory = Path.Combine(helmHome, "cache");

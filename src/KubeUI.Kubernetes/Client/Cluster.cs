@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Reactive.Linq;
 using System.Text;
@@ -24,6 +25,9 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 {
     public IClusterAuthorization Permissions => this;
 
+    /// <inheritdoc />
+    public IClusterMetrics Metrics => _metricsService;
+
     private readonly IKubernetesJsonSerializer _jsonSerializer;
     private readonly IKubernetesYamlSerializer _yamlSerializer;
 
@@ -42,6 +46,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     private IServiceProvider _serviceProvider;
 
     private IThreadDispatcher _dispatcher;
+    private readonly IMetricsService _metricsService;
 
     public event Action<WatchEventType, GroupApiVersionKind, IKubernetesObject<V1ObjectMeta>>? OnChange;
     public event Action<IClusterRuntime>? NamespaceSelectionRequired;
@@ -49,11 +54,16 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public event Action<IClusterRuntime, GroupApiVersionKind>? ResourceUnseeded;
 
     private readonly SemaphoreSlim _connectionLimiter = new(1, 1);
+    private readonly SemaphoreSlim _connectionLifecycleLimiter = new(1, 1);
+    private CancellationTokenSource? _metricsInitializationCancellation;
+    private Task? _metricsInitializationTask;
     private int _disposeStarted;
 
     private CancellationTokenSource? _resourceInformerCancellationTokenSource = new();
     private ConcurrentBag<Task> _resourceInformerTasks = [];
     private IDisposable? _namespaceSubscription;
+
+    internal TimeSpan ResourceInformerShutdownTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     public ConcurrentDictionary<GroupApiVersionKind, object> Objects { get; } = [];
 
@@ -87,10 +97,10 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     /// </summary>
     public Func<KubernetesClientConfiguration, IKubernetes>? KubernetesClientFactory { get; set; }
 
-    [ObservableProperty]
     /// <summary>
     /// Gets or sets the model catalog used to resolve registered and cluster-specific resource models.
     /// </summary>
+    [ObservableProperty]
     public partial ClusterModelCatalog ModelCatalog { get; set; }
 
     [ObservableProperty]
@@ -105,8 +115,11 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     /// <param name="settings">Cluster settings store.</param>
     /// <param name="serviceProvider">Application service provider.</param>
     /// <param name="dispatcher">Dispatcher used for UI-bound observable updates.</param>
+    /// <param name="jsonSerializer">Serializer used for Kubernetes JSON payloads.</param>
+    /// <param name="yamlSerializer">Serializer used for Kubernetes YAML documents.</param>
+    /// <param name="metricsService">Optional metrics service.</param>
     /// <param name="authorizationOptions">Authorization behavior options.</param>
-    public Cluster(ILogger<Cluster> logger, ILoggerFactory loggerFactory, ClusterModelCatalog modelCatalog, IClusterSettingsStore settings, IServiceProvider serviceProvider, IThreadDispatcher dispatcher, IKubernetesJsonSerializer jsonSerializer, IKubernetesYamlSerializer yamlSerializer, IOptions<ClusterAuthorizationOptions>? authorizationOptions = null)
+    public Cluster(ILogger<Cluster> logger, ILoggerFactory loggerFactory, ClusterModelCatalog modelCatalog, IClusterSettingsStore settings, IServiceProvider serviceProvider, IThreadDispatcher dispatcher, IKubernetesJsonSerializer jsonSerializer, IKubernetesYamlSerializer yamlSerializer, IMetricsService? metricsService = null, IOptions<ClusterAuthorizationOptions>? authorizationOptions = null)
     {
         _loggerFactory = loggerFactory;
         _logger = logger;
@@ -119,6 +132,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             loggerFactory.CreateLogger<KubernetesOpenApiSchemaLoader>());
         _settings = settings;
         _serviceProvider = serviceProvider;
+        _metricsService = metricsService ?? serviceProvider.GetService<IMetricsService>() ?? new NullMetricsService();
         _dispatcher = dispatcher;
         _authorizationOptions = authorizationOptions?.Value ?? new ClusterAuthorizationOptions();
     }
@@ -132,10 +146,23 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             return;
         }
 
-        StopNamespaceSubscription();
-        await StopResourceInformersAsync().ConfigureAwait(false);
-        _openApiSchemaLoader.Dispose();
-        _connectionLimiter.Dispose();
+        await _connectionLifecycleLimiter.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            StopNamespaceSubscription();
+            await StopMetricsInitializationAsync().ConfigureAwait(false);
+            if (_metricsService is IDisposable metricsDisposable)
+            {
+                metricsDisposable.Dispose();
+            }
+            await StopResourceInformersAsync().ConfigureAwait(false);
+            _openApiSchemaLoader.Dispose();
+            _connectionLimiter.Dispose();
+        }
+        finally
+        {
+            _connectionLifecycleLimiter.Release();
+        }
     }
 
     private Activity? StartClusterActivity(string activityName, ActivityKind activityKind = ActivityKind.Internal)
@@ -149,163 +176,312 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     {
         using var activity = StartClusterActivity(nameof(Connect));
 
-        await _connectionLimiter.WaitAsync();
-        _logger.LogInformation("Connecting to {name}", Name);
-
+        await _connectionLifecycleLimiter.WaitAsync();
         try
         {
-            if (!Connected)
+            if (Volatile.Read(ref _disposeStarted) != 0)
             {
-                try
+                return;
+            }
+
+            await _connectionLimiter.WaitAsync();
+            // Avoid allocating the logging args array when information logging is disabled.
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("Connecting to {Name}", Name);
+            }
+
+            var wasConnected = Connected;
+
+            try
+            {
+                if (!Connected)
                 {
-                    Status = ClusterStatus.Connecting;
-                    LastError = null;
-                    ResetAuthorizationIndex();
-                    KubernetesClientConfiguration config;
+                    try
+                    {
+                        Status = ClusterStatus.Connecting;
+                        LastError = null;
+                        ResetAuthorizationIndex();
+                        KubernetesClientConfiguration config;
 
-                    if (string.IsNullOrEmpty(KubeConfigPath))
-                    {
-                        config = KubernetesClientConfiguration.BuildConfigFromConfigObject(KubeConfig, Name);
-                    }
-                    else
-                    {
-                        config = KubernetesClientConfiguration.BuildConfigFromConfigFile(KubeConfigPath, Name);
-                    }
-
-                    if (KubernetesClientFactory is null)
-                    {
-                        // build a custom pipeline for HTTP calls
-                        var pipe = new ResiliencePipelineBuilder<HttpResponseMessage>()
+                        if (string.IsNullOrEmpty(KubeConfigPath))
                         {
-                            Name = "Cluster",
-                            InstanceName = Name
+                            config = KubernetesClientConfiguration.BuildConfigFromConfigObject(KubeConfig, Name);
                         }
-                        .AddRetry(new HttpRetryStrategyOptions
+                        else
                         {
-                            MaxRetryAttempts = 3,
-                        })
-                        .ConfigureTelemetry(_loggerFactory);
-
-                        var handler = new OperationKeyHandler(InvalidatePermissionsAfterForbiddenResponse, _authorizationOptions.ForbiddenCoalesceWindow)
-                        {
-                            InnerHandler = new ResilienceHandler(pipe.Build())
-                        };
-
-                        _jsonSerializer.ConfigureClient(config);
-                        Client = new k8s.Kubernetes(config, handler);
-                    }
-                    else
-                    {
-                        _jsonSerializer.ConfigureClient(config);
-                        Client = KubernetesClientFactory(config);
-                    }
-
-                    EnsureResourceInformerCancellationTokenSource();
-
-                    await UpdateNamespacePermission().ConfigureAwait(true);
-
-                    await SeedResource<V1Namespace>(true).ConfigureAwait(true);
-                    var namespaceCache = GetResourceSourceCache<V1Namespace>();
-
-                    // Cant list Namespaces
-                    if (!ListNamespaces)
-                    {
-                        var namespaces = _settings.GetClusterNamespaces(this);
-
-                        if (namespaces.Count == 0)
-                        {
-                            Connected = false;
-                            Status = ClusterStatus.Errored;
-                            LastError = "Unable to connect because the cluster cannot list namespaces and no fallback namespaces are configured.";
-                            NamespaceSelectionRequired?.Invoke(this);
-                            _logger.LogWarning(
-                                "Cluster {Name} cannot list namespaces and has no configured namespace fallback.",
-                                Name);
-                            return;
+                            config = KubernetesClientConfiguration.BuildConfigFromConfigFile(KubeConfigPath, Name);
                         }
 
-                        foreach (var item in namespaces)
+                        if (KubernetesClientFactory is null)
                         {
-                            namespaceCache.AddOrUpdate(new V1Namespace() { Metadata = new() { Name = item, Uid = item } });
+                            // build a custom pipeline for HTTP calls
+                            var pipe = new ResiliencePipelineBuilder<HttpResponseMessage>()
+                            {
+                                Name = "Cluster",
+                                InstanceName = Name
+                            }
+                            .AddRetry(ClusterHttpResilience.CreateRetryOptions())
+                            .ConfigureTelemetry(_loggerFactory);
+
+                            var handler = new OperationKeyHandler(InvalidatePermissionsAfterForbiddenResponse, _authorizationOptions.ForbiddenCoalesceWindow)
+                            {
+                                InnerHandler = new ResilienceHandler(pipe.Build())
+                            };
+
+                            _jsonSerializer.ConfigureClient(config);
+                            Client = new k8s.Kubernetes(config, handler);
                         }
+                        else
+                        {
+                            _jsonSerializer.ConfigureClient(config);
+                            Client = KubernetesClientFactory(config);
+                        }
+
+                        EnsureResourceInformerCancellationTokenSource();
+
+                        await UpdateNamespacePermission().ConfigureAwait(true);
+
+                        // Establish the coarse capability snapshot before background
+                        // consumers (metrics, informers) start asking for permissions.
+                        await RefreshAuthorizationSnapshotAsync().ConfigureAwait(true);
+
+                        await SeedResource<V1Namespace>(true).ConfigureAwait(true);
+                        var namespaceCache = GetResourceSourceCache<V1Namespace>();
+
+                        // Cant list Namespaces
+                        if (!ListNamespaces)
+                        {
+                            var namespaces = _settings.GetClusterNamespaces(this);
+
+                            if (namespaces.Count == 0)
+                            {
+                                Connected = false;
+                                Status = ClusterStatus.Errored;
+                                LastError = "Unable to connect because the cluster cannot list namespaces and no fallback namespaces are configured.";
+                                await CleanupFailedConnectionAsync().ConfigureAwait(false);
+                                NamespaceSelectionRequired?.Invoke(this);
+                                _logger.LogWarning(
+                                    "Cluster {Name} cannot list namespaces and has no configured namespace fallback.",
+                                    Name);
+                                return;
+                            }
+
+                            foreach (var item in namespaces)
+                            {
+                                namespaceCache.AddOrUpdate(new V1Namespace() { Metadata = new() { Name = item, Uid = item } });
+                            }
+                        }
+
+                        StopNamespaceSubscription();
+                        _namespaceSubscription = namespaceCache
+                            .Connect()
+                            .ObserveOn(_dispatcher.Scheduler)
+                            .SortAndBind(out var filteredObjects, SortExpressionComparer<V1Namespace>.Ascending(p => p.Name()))
+                            .Subscribe((_) => { }, (y) => _logger.LogError(y, "Error Namespace Observable"));
+
+                        Namespaces = filteredObjects;
+
+                        Connected = true;
+                        Status = ClusterStatus.Connected;
+                        LastError = null;
+
+                        _ = RefreshApiGroupDiscoveryListAsync();
+                        _ = EnsureOpenApiSchemasAsync();
                     }
+                    catch (Exception ex)
+                    {
+                        activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                        _logger.LogError(ex, "Error connecting to {Name}", Name);
 
-                    StopNamespaceSubscription();
-                    _namespaceSubscription = namespaceCache
-                        .Connect()
-                        .ObserveOn(_dispatcher.Scheduler)
-                        .SortAndBind(out var filteredObjects, SortExpressionComparer<V1Namespace>.Ascending(p => p.Name()))
-                        .Subscribe((_) => { }, (y) => _logger.LogError(y, "Error Namespace Observable"));
+                        Connected = false;
 
-                    Namespaces = filteredObjects;
-
-                    Connected = true;
-                    Status = ClusterStatus.Connected;
-                    LastError = null;
-
-                    _ = RefreshApiGroupDiscoveryListAsync();
-                    _ = EnsureOpenApiSchemasAsync();
-                    _ = InitMetrics();
+                        Status = ClusterStatus.Errored;
+                        LastError = ex.Message;
+                        await CleanupFailedConnectionAsync().ConfigureAwait(false);
+                    }
                 }
-                catch (Exception ex)
+            }
+            finally
+            {
+                _connectionLimiter.Release();
+                // Avoid allocating the logging args array when information logging is disabled.
+                if (_logger.IsEnabled(LogLevel.Information))
                 {
-                    activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-                    _logger.LogError(ex, "Error connecting to {name}", Name);
+                    _logger.LogInformation("Connected to {Name}", Name);
+                }
+            }
 
-                    Connected = false;
-
-                    Status = ClusterStatus.Errored;
-                    LastError = ex.Message;
+            if (Connected)
+            {
+                if (!wasConnected)
+                {
+                    _ = StartMetricsInitialization();
                 }
             }
         }
         finally
         {
-            _connectionLimiter.Release();
-            _logger.LogInformation("Connected to {name}", Name);
+            _connectionLifecycleLimiter.Release();
         }
+
+    }
+
+    private async Task CleanupFailedConnectionAsync()
+    {
+        StopPortForwarders();
+        StopNamespaceSubscription();
+        await StopResourceInformersAsync().ConfigureAwait(false);
+        ClearDynamicCustomResourceDefinitions();
+        ClearSeededResources();
+        Client = null;
+        _openApiSchemaLoader.Reset();
+        lock (_discoveryRefreshGate)
+        {
+            _discoveryClient = null;
+            _discoveryRefreshTask = null;
+            _discoveryRefreshRequested = false;
+        }
+        ResetAuthorizationIndex();
     }
 
     public async Task Disconnect()
     {
-        await _connectionLimiter.WaitAsync().ConfigureAwait(false);
-        _logger.LogInformation("Disconnecting from {name}", Name);
+        if (Volatile.Read(ref _disposeStarted) != 0)
+        {
+            return;
+        }
 
+        await _connectionLifecycleLimiter.WaitAsync().ConfigureAwait(false);
         try
         {
-            StopMetrics();
-            StopPortForwarders();
-            StopNamespaceSubscription();
-
-            await StopResourceInformersAsync().ConfigureAwait(false);
-            ClearDynamicCustomResourceDefinitions();
-            ClearSeededResources();
-
-            if (Client is IDisposable disposableClient)
+            await StopMetricsInitializationAsync().ConfigureAwait(false);
+            await _connectionLimiter.WaitAsync().ConfigureAwait(false);
+            // Avoid allocating the logging args array when information logging is disabled.
+            if (_logger.IsEnabled(LogLevel.Information))
             {
-                disposableClient.Dispose();
+                _logger.LogInformation("Disconnecting from {Name}", Name);
             }
 
-            Client = null;
-            Connected = false;
-            _openApiSchemaLoader.Reset();
-            lock (_discoveryRefreshGate)
+            try
             {
-                _discoveryClient = null;
-                _discoveryRefreshTask = null;
-                _discoveryRefreshRequested = false;
+                StopPortForwarders();
+                StopNamespaceSubscription();
+
+                await StopResourceInformersAsync().ConfigureAwait(false);
+                ClearDynamicCustomResourceDefinitions();
+                ClearSeededResources();
+
+                if (Client is IDisposable disposableClient)
+                {
+                    disposableClient.Dispose();
+                }
+
+                Client = null;
+                Connected = false;
+                _openApiSchemaLoader.Reset();
+                lock (_discoveryRefreshGate)
+                {
+                    _discoveryClient = null;
+                    _discoveryRefreshTask = null;
+                    _discoveryRefreshRequested = false;
+                }
+
+                Status = ClusterStatus.None;
+                LastError = null;
+                ResetAuthorizationIndex();
+            }
+            finally
+            {
+                _connectionLimiter.Release();
             }
 
-            Status = ClusterStatus.None;
-            LastError = null;
-            ResetAuthorizationIndex();
+            // Avoid allocating the logging args array when information logging is disabled.
+            if (_logger.IsEnabled(LogLevel.Information))
+            {
+                _logger.LogInformation("Disconnected from {Name}", Name);
+            }
         }
         finally
         {
-            _connectionLimiter.Release();
+            _connectionLifecycleLimiter.Release();
+        }
+    }
+
+    /// <summary>Reapplies the configured metrics backend without disconnecting the Kubernetes client.</summary>
+    public async Task ReinitializeMetricsAsync()
+    {
+        if (_metricsService is NullMetricsService || !Connected || Volatile.Read(ref _disposeStarted) != 0)
+        {
+            return;
         }
 
-        _logger.LogInformation("Disconnected from {name}", Name);
+        Task? metricsInitializationTask = null;
+        await _connectionLifecycleLimiter.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!Connected || Volatile.Read(ref _disposeStarted) != 0)
+            {
+                return;
+            }
+
+            await StopMetricsInitializationAsync().ConfigureAwait(false);
+            if (!Connected || Volatile.Read(ref _disposeStarted) != 0)
+            {
+                return;
+            }
+
+            metricsInitializationTask = StartMetricsInitialization();
+        }
+        finally
+        {
+            _connectionLifecycleLimiter.Release();
+        }
+
+        if (metricsInitializationTask is not null)
+        {
+            await metricsInitializationTask.ConfigureAwait(false);
+        }
+    }
+
+    private Task StartMetricsInitialization()
+    {
+        var cancellation = new CancellationTokenSource();
+        _metricsInitializationCancellation = cancellation;
+        _metricsInitializationTask = Task.Run(() => InitializeMetricsAsync(cancellation.Token));
+        return _metricsInitializationTask;
+    }
+
+    private async Task InitializeMetricsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _metricsService.InitializeAsync(this, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to initialize metrics for cluster {Name}.", Name);
+        }
+    }
+
+    private async Task StopMetricsInitializationAsync()
+    {
+        var cancellation = _metricsInitializationCancellation;
+        var initializationTask = _metricsInitializationTask;
+        _metricsInitializationCancellation = null;
+        _metricsInitializationTask = null;
+
+        cancellation?.Cancel();
+        if (initializationTask is not null)
+        {
+            await initializationTask.ConfigureAwait(false);
+        }
+
+        cancellation?.Dispose();
+        await _metricsService.StopAsync().ConfigureAwait(false);
     }
 
     public Task SeedResource<T>(bool waitForReady = false) where T : class, IKubernetesObject<V1ObjectMeta>, new()
@@ -325,7 +501,11 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         var seedTask = container.GetOrCreateSeedTask(() =>
             Task.Run(() => SeedResourceCoreAsync<T>(informerCancellationToken)));
 
-        _logger.LogDebug("Seed requested for {kind}.", kind);
+        // Avoid allocating the logging args array when debug logging is disabled.
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("Seed requested for {Kind}.", kind);
+        }
 
         try
         {
@@ -340,10 +520,20 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
         if (waitForReady)
         {
-            _logger.LogDebug("Waiting for resource readiness for {type}.", typeof(T));
+            // Avoid allocating the logging args array when debug logging is disabled.
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Waiting for resource readiness for {Type}.", typeof(T));
+            }
+
             using var readinessCancellation = CreateReadinessToken(informerCancellationToken, cancellationToken);
             await IsResourceReady<T>(readinessCancellation?.Token ?? informerCancellationToken).ConfigureAwait(false);
-            _logger.LogDebug("Resource readiness reached for {type}.", typeof(T));
+
+            // Avoid allocating the logging args array when debug logging is disabled.
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Resource readiness reached for {Type}.", typeof(T));
+            }
         }
 
         if (!container.IsSeeded)
@@ -455,20 +645,29 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
     private async Task SeedResourceCoreAsync<T>(CancellationToken informerCancellationToken) where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
-        _logger.LogDebug("Starting seed initialization for {type}.", typeof(T));
+        // Avoid allocating the logging args array when debug logging is disabled.
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("Starting seed initialization for {Type}.", typeof(T));
+        }
+
+        // Seeding before connect is valid; informer creation is guarded by permissions and happens after connect.
+        var client = Client!;
 
         var kind = GroupApiVersionKind.From<T>();
 
         var container = (ContainerClass<T>)Objects.GetOrAdd(kind, _ => new ContainerClass<T>());
 
-        if (CanI<T>(Verb.List) && CanI<T>(Verb.Watch))
+        if (CanI(kind, Verb.List, null, null, skipIncompleteRulesFallback: true)
+            && CanI(kind, Verb.Watch, null, null, skipIncompleteRulesFallback: true))
         {
-            var informer = new ResourceInformer<T>(Client, _serviceProvider.GetRequiredService<IHostApplicationLifetime>(), _loggerFactory.CreateLogger<ResourceInformer<T>>(), resourceListLimit: 10000);
+            var informer = new ResourceInformer<T>(client, _serviceProvider.GetRequiredService<IHostApplicationLifetime>(), _loggerFactory.CreateLogger<ResourceInformer<T>>(), resourceListLimit: 10000);
             container.Informers.Add(informer);
             container.InformerRegistrations.Add(informer.Register(GetResourceInformerCallback<T>()));
             informer.StartWatching();
 
-            _resourceInformerTasks.Add(Task.Run(() => informer.RunInfinite(informerCancellationToken)));
+            // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
+            TrackResourceInformerTask(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
         }
         else
         {
@@ -489,19 +688,25 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             {
                 var ns = item.Name();
 
-                if (CanI<T>(Verb.List, ns) && CanI<T>(Verb.Watch, ns))
+                if (CanI(kind, Verb.List, ns, null, skipIncompleteRulesFallback: true)
+                    && CanI(kind, Verb.Watch, ns, null, skipIncompleteRulesFallback: true))
                 {
-                    var informer = new ResourceInformer<T>(Client, _serviceProvider.GetRequiredService<IHostApplicationLifetime>(), _loggerFactory.CreateLogger<ResourceInformer<T>>(), @namespace: ns, resourceListLimit: 10000);
+                    var informer = new ResourceInformer<T>(client, _serviceProvider.GetRequiredService<IHostApplicationLifetime>(), _loggerFactory.CreateLogger<ResourceInformer<T>>(), @namespace: ns, resourceListLimit: 10000);
                     container.Informers.Add(informer);
                     container.InformerRegistrations.Add(informer.Register(GetResourceInformerCallback<T>()));
                     informer.StartWatching();
 
-                    _resourceInformerTasks.Add(Task.Run(() => informer.RunInfinite(informerCancellationToken)));
+                    // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
+                    TrackResourceInformerTask(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
                 }
             }
         }
 
-        _logger.LogDebug("Finished seed initialization for {type}.", typeof(T));
+        // Avoid allocating the logging args array when debug logging is disabled.
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("Finished seed initialization for {Type}.", typeof(T));
+        }
 
         if (container.IsSeeded)
         {
@@ -581,7 +786,12 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         {
             if (!TryGetKubernetesClient(out var kubernetesClient))
             {
-                _logger.LogDebug("Skipping API discovery refresh for disconnected cluster {name}.", Name);
+                // Avoid allocating the logging args array when debug logging is disabled.
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Skipping API discovery refresh for disconnected cluster {Name}.", Name);
+                }
+
                 return;
             }
 
@@ -592,26 +802,29 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         catch (Exception ex)
         {
             Activity.Current?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            _logger.LogError(ex, "Unable to refresh API discovery for cluster {name}", Name);
+            _logger.LogError(ex, "Unable to refresh API discovery for cluster {Name}", Name);
         }
     }
 
-    private bool TryGetKubernetesClient(out k8s.Kubernetes client)
+    private bool TryGetKubernetesClient([NotNullWhen(true)] out k8s.Kubernetes? client)
     {
         client = Client as k8s.Kubernetes;
         return client is not null;
     }
 
-    public async Task EnsureOpenApiSchemasAsync()
+    /// <inheritdoc />
+    public async Task<bool> EnsureOpenApiSchemasAsync()
     {
         if (Client is not k8s.Kubernetes kubernetesClient)
         {
-            return;
+            // No client means no schemas are available. Reporting false keeps hover from
+            // caching a success across a later Connect.
+            return false;
         }
 
         try
         {
-            await _openApiSchemaLoader.EnsureAsync(
+            return await _openApiSchemaLoader.EnsureAsync(
                 kubernetesClient,
                 Name,
                 _resourceInformerCancellationTokenSource?.Token ?? CancellationToken.None).ConfigureAwait(false);
@@ -619,7 +832,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         catch (Exception ex)
         {
             Activity.Current?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            _logger.LogError(ex, "Unable to load OpenAPI schemas for cluster {name}", Name);
+            _logger.LogError(ex, "Unable to load OpenAPI schemas for cluster {Name}", Name);
+            return false;
         }
     }
 
@@ -674,7 +888,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public async Task DeleteResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
         var kind = item.GetResourceKind(ModelCatalog);
-        using var client = Client.GetGenericClient(kind);
+        using var client = (Client ?? throw new InvalidOperationException("The cluster is not connected.")).GetGenericClient(kind);
 
         if (string.IsNullOrEmpty(item.Namespace()))
         {
@@ -710,7 +924,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             return container.Items;
         }
 
-        throw new Exception("Resource has not been Seeded " + kind);
+        throw new InvalidOperationException("Resource has not been Seeded " + kind);
     }
 
     public IObservable<int> GetResourceCount<T>() where T : class, IKubernetesObject<V1ObjectMeta>, new()
@@ -731,7 +945,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public async Task AddOrUpdateResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
         var kind = item.GetResourceKind(ModelCatalog);
-        using var client = Client.GetGenericClient(kind);
+        using var client = (Client ?? throw new InvalidOperationException("The cluster is not connected.")).GetGenericClient(kind);
         var isNamespaced = IsResourceNamespaced(kind);
 
         if (isNamespaced && string.IsNullOrEmpty(item.Namespace()))
@@ -796,7 +1010,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             {
                 if (!ModelCatalog.TryGetResourceKind(generic.ApiVersion ?? string.Empty, generic.Kind ?? string.Empty, out var resourceKind))
                 {
-                    exceptions.Add(new Exception($"Unable to find resource model for {generic.ApiVersion + "/" + generic.Kind}"));
+                    exceptions.Add(new InvalidOperationException($"Unable to find resource model for {generic.ApiVersion + "/" + generic.Kind}"));
                     continue;
                 }
 
@@ -1015,44 +1229,46 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         }
     }
 
-    private void StopMetrics()
-    {
-        _metricsRefreshCancellationTokenSource?.Cancel();
-        _metricsRefreshCancellationTokenSource?.Dispose();
-        _metricsRefreshCancellationTokenSource = null;
-
-        _metricsRefreshTimer?.Dispose();
-        _metricsRefreshTimer = null;
-
-        NodeMetrics.Clear();
-        PodMetrics.Clear();
-        IsMetricsAvailable = false;
-    }
-
     private void StopNamespaceSubscription()
     {
         Interlocked.Exchange(ref _namespaceSubscription, null)?.Dispose();
     }
+
+    internal void TrackResourceInformerTask(Task informerTask)
+        => _resourceInformerTasks.Add(informerTask);
 
     private async Task StopResourceInformersAsync()
     {
         var cancellationTokenSource = Interlocked.Exchange(ref _resourceInformerCancellationTokenSource, null);
         cancellationTokenSource?.Cancel();
 
-        if (Client is IDisposable disposableClient)
-        {
-            disposableClient.Dispose();
-            Client = null;
-        }
+        // Detach the client immediately so no new informers can be created against it,
+        // but keep it alive until the running informers have stopped. The client owns
+        // the HttpClient pipeline, so disposing it first makes in-flight or retrying
+        // watch requests fail with ObjectDisposedException.
+        var clientToDispose = Client;
+        Client = null;
 
         var informerTasks = Interlocked.Exchange(ref _resourceInformerTasks, []).ToArray();
         try
         {
-            using var shutdownTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var shutdownTimeout = new CancellationTokenSource(ResourceInformerShutdownTimeout);
             await Task.WhenAll(informerTasks).WaitAsync(shutdownTimeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationTokenSource?.IsCancellationRequested == true)
         {
+        }
+        catch (Exception ex)
+        {
+            // A faulted informer or a shutdown timeout must not escape into the disconnect
+            // command or application teardown. The transport is still released below.
+            _logger.LogError(ex, "Error waiting for informers to stop on {Name}", Name);
+        }
+        finally
+        {
+            // Informers may still be reconnecting while they unwind, so dispose their
+            // transport only after the informer tasks have completed.
+            (clientToDispose as IDisposable)?.Dispose();
         }
 
         foreach (var container in Objects.Values.OfType<IClearableResourceContainer>())

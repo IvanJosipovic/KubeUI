@@ -1,14 +1,13 @@
 using Avalonia.VisualTree;
 using k8s.Models;
-using KubeUI.Avalonia.Features.Resources.Visualization;
 using KubeUI.Documentation.Tests.Infra;
+using KubeUI.Features.Resources.Visualization;
 
 namespace KubeUI.Documentation.Tests.Features.Resources.Visualization;
 
 public sealed class RecordingTests
 {
     [DocumentationVideoTheory]
-    [Obsolete]
     public Task Explore_resource_relationships_video(string theme)
     {
         return KubeUIWalkthrough.Create(theme, "resource-relationships")
@@ -20,9 +19,10 @@ public sealed class RecordingTests
             .Speak(
                 "The default namespace graph is ready. I'll zoom into the web Deployment and follow its child resources.",
                 root => root is VisualizationView view
-                    && view.ViewModel.SelectedNamespaces.Any(
+                    && view.ViewModel is { } vm
+                    && vm.SelectedNamespaces.Any(
                         namespaceResource => namespaceResource.Metadata?.Name == "default")
-                    && view.ViewModel.Graph is { } graph
+                    && vm.Graph is { } graph
                     && graph.Resources.Count(resource =>
                         resource is V1Pod pod && pod.Metadata?.NamespaceProperty == "default") >= 10
                     && graph.Resources.Any(resource =>

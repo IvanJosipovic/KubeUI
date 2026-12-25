@@ -1,8 +1,8 @@
-using KubeUI.Kubernetes.Serialization;
 using System.Reflection;
 using k8s;
 using k8s.KubeConfigModels;
 using k8s.Models;
+using KubeUI.Kubernetes.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KubeUI.Testing.Kubernetes.Bootstrap;
@@ -58,10 +58,7 @@ public sealed class TestCluster : IDisposable, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(runtimeCatalog);
 
-        if (_disposed != 0)
-        {
-            throw new ObjectDisposedException(nameof(TestCluster));
-        }
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
 
         runtimeCatalog.AddCluster(Cluster);
         _runtimeCatalog = runtimeCatalog;

@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -137,7 +139,7 @@ public sealed class FakeKubernetesHttpApiTests
         var activities = new ConcurrentQueue<Activity>();
         using var listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name == Client.KubeInstrumentation.SourceName,
+            ShouldListenTo = source => source.Name == Kubernetes.Client.KubeInstrumentation.SourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
             ActivityStarted = activity => activities.Enqueue(activity),
         };
@@ -289,7 +291,7 @@ public sealed class FakeKubernetesHttpApiTests
 
         var nodes = await KubernetesMetricsClient.GetKubernetesNodesMetricsAsync(client, TestContext.Current.CancellationToken);
         var pods = await KubernetesMetricsClient.GetKubernetesPodsMetricsAsync(client, TestContext.Current.CancellationToken);
-        var apiGroups = await client.Apis.GetAPIVersionsAsync();
+        var apiGroups = await client.Apis.GetAPIVersionsAsync(TestContext.Current.CancellationToken);
 
         var nodeMetric = nodes.Items.ShouldHaveSingleItem();
         nodeMetric.Metadata.Name.ShouldBe("node-1");
@@ -446,6 +448,36 @@ public sealed class FakeKubernetesHttpApiTests
     }
 
     [Fact]
+    public async Task InitialEventsWatchMarksSnapshotCompletion()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        api.Register<V1Pod>();
+        api.Add(new V1Pod { Metadata = new V1ObjectMeta { Name = "pod", NamespaceProperty = "default" } });
+        using var client = CreateHttpClient(api);
+        using var response = await client.GetAsync(
+            "/api/v1/namespaces/default/pods?watch=true&sendInitialEvents=true&allowWatchBookmarks=true",
+            HttpCompletionOption.ResponseHeadersRead,
+            TestContext.Current.CancellationToken);
+        using var stream = await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken);
+        using var reader = new StreamReader(stream);
+
+        var addedLine = await reader.ReadLineAsync(TestContext.Current.CancellationToken)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        var added = JsonNode.Parse(addedLine!)!;
+        var bookmarkLine = await reader.ReadLineAsync(TestContext.Current.CancellationToken)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        var bookmark = JsonNode.Parse(bookmarkLine!)!;
+
+        added["type"]!.GetValue<string>().ShouldBe("ADDED");
+        added["object"]!["metadata"]!["name"]!.GetValue<string>().ShouldBe("pod");
+        bookmark["type"]!.GetValue<string>().ShouldBe("BOOKMARK");
+        bookmark["object"]!["metadata"]!["resourceVersion"]!.GetValue<string>().ShouldNotBeNullOrEmpty();
+        var annotation = bookmark["object"]!["metadata"]!["annotations"]?["k8s.io/initial-events-end"];
+        annotation.ShouldNotBeNull();
+        annotation.GetValue<string>().ShouldBe("true");
+    }
+
+    [Fact]
     public async Task DiscoveryServesLegacyVersionsAndGroupResourceLists()
     {
         using var api = new FakeKubernetesHttpApi();
@@ -587,6 +619,87 @@ public sealed class FakeKubernetesHttpApiTests
 
         (await client.DeleteAsync("/api/v1/namespaces/default/configmaps/missing", TestContext.Current.CancellationToken))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ConcurrentCreateReturnsConflictForExactlyOneWinner()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        api.Register<V1ConfigMap>();
+        using var first = CreateHttpClient(api.CreateClient());
+        using var second = CreateHttpClient(api.CreateClient());
+
+        var payload = new
+        {
+            apiVersion = "v1",
+            kind = "ConfigMap",
+            metadata = new { name = "cm-race", @namespace = "default" },
+        };
+
+        var firstCreate = first.PostAsync(
+            "/api/v1/namespaces/default/configmaps",
+            CreateJsonContent(payload),
+            TestContext.Current.CancellationToken);
+        var secondCreate = second.PostAsync(
+            "/api/v1/namespaces/default/configmaps",
+            CreateJsonContent(payload),
+            TestContext.Current.CancellationToken);
+        var responses = await Task.WhenAll(firstCreate, secondCreate);
+
+        responses.Select(response => response.StatusCode)
+            .OrderBy(status => status)
+            .ShouldBe([HttpStatusCode.Created, HttpStatusCode.Conflict]);
+    }
+
+    [Fact]
+    public async Task CreateRejectsUppercaseObjectNames()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        api.Register<V1ConfigMap>();
+        using var client = CreateHttpClient(api);
+
+        var create = await client.PostAsync(
+            "/api/v1/namespaces/default/configmaps",
+            CreateJsonContent(new { apiVersion = "v1", kind = "ConfigMap", metadata = new { name = "CM-UPPERCASE", @namespace = "default" } }),
+            TestContext.Current.CancellationToken);
+
+        create.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task PolicyRulesRegisterResourcesAtTheRealGroupVersion()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        api.Register<V1Role>();
+        api.Register<V1Pod>();
+        api.Register<V1Namespace>();
+        api.Add(new V1Namespace { Metadata = new() { Name = "default" } });
+        api.Add(new V1Role
+        {
+            ApiVersion = "rbac.authorization.k8s.io/v1",
+            Kind = V1Role.KubeKind,
+            Metadata = new() { Name = "viewer", NamespaceProperty = "default" },
+            Rules =
+            [
+                new V1PolicyRule
+                {
+                    ApiGroups = ["metrics.k8s.io"],
+                    Resources = ["pods"],
+                    Verbs = ["get", "list"],
+                },
+            ],
+        });
+        using var client = CreateHttpClient(api);
+
+        var metrics = await client.GetAsync(
+            "/apis/metrics.k8s.io/v1beta1/namespaces/default/pods",
+            TestContext.Current.CancellationToken);
+        metrics.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var wrongVersion = await client.GetAsync(
+            "/apis/metrics.k8s.io/v1/namespaces/default/pods",
+            TestContext.Current.CancellationToken);
+        wrongVersion.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -1064,6 +1177,151 @@ public sealed class FakeKubernetesHttpApiTests
         (await client.GetAsync(
             "/apis/example.test/v1/widgets",
             TestContext.Current.CancellationToken)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task SynthesizedBuiltInDefinitionHonorsExplicitDenialOnFirstRequest()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        api.SetPermission("runtimeclasses", "list", false);
+        using var client = CreateHttpClient(api);
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var response = await client.GetAsync(
+                "/apis/node.k8s.io/v1/runtimeclasses",
+                TestContext.Current.CancellationToken);
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+    }
+
+    [Fact]
+    public async Task SynthesizedBuiltInDefinitionRejectsUnsupportedApiVersion()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        using var client = CreateHttpClient(api);
+
+        using var response = await client.GetAsync(
+            "/api/v999/services",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task SynthesizedBuiltInDefinitionUsesCanonicalKind()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        using var client = CreateHttpClient(api);
+
+        using var response = await client.GetAsync(
+            "/apis/batch/v1/cronjobs",
+            TestContext.Current.CancellationToken);
+        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        body!["kind"]!.GetValue<string>().ShouldBe("CronJobList");
+    }
+
+    [Fact]
+    public async Task SynthesizingCoreDefinitionInvalidatesCoreDiscovery()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        var originalETag = api.CoreDiscoveryETag;
+        using var client = CreateHttpClient(api);
+
+        using var response = await client.GetAsync(
+            "/api/v1/services",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        api.CoreDiscoveryETag.ShouldNotBe(originalETag);
+    }
+
+    [Fact]
+    public async Task ConcurrentDiscoveryDoesNotSeeStaleETagAfterSynthesis()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        using var client = CreateHttpClient(api);
+        using var initialDiscovery = new HttpRequestMessage(HttpMethod.Get, "/api");
+        initialDiscovery.Headers.Accept.ParseAdd("application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList");
+        using var beforeSynthesis = await client.SendAsync(
+            initialDiscovery,
+            TestContext.Current.CancellationToken);
+        var staleETag = beforeSynthesis.Headers.ETag!.Tag;
+
+        var statuses = await Task.WhenAll(Enumerable.Range(0, 32).Select(async _ =>
+        {
+            using var response = await client.GetAsync(
+                "/api/v1/services",
+                TestContext.Current.CancellationToken);
+            return response.StatusCode;
+        }));
+        statuses.ShouldAllBe(status => status == HttpStatusCode.OK);
+
+        using var conditionalRequest = new HttpRequestMessage(HttpMethod.Get, "/api");
+        conditionalRequest.Headers.Accept.ParseAdd("application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList");
+        conditionalRequest.Headers.IfNoneMatch.Add(new EntityTagHeaderValue(staleETag));
+        using var afterSynthesis = await client.SendAsync(
+            conditionalRequest,
+            TestContext.Current.CancellationToken);
+
+        afterSynthesis.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task DiscoveryOverlappingSynthesisSeesConsistentETag()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        using var client = CreateHttpClient(api);
+        using var initialRequest = CreateDiscoveryRequest();
+        using var beforeSynthesis = await client.SendAsync(
+            initialRequest,
+            TestContext.Current.CancellationToken);
+        var staleETag = beforeSynthesis.Headers.ETag!.Tag;
+
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var discoveryTasks = Enumerable.Range(0, 16).Select(async _ =>
+        {
+            await release.Task.WaitAsync(TestContext.Current.CancellationToken);
+            using var request = CreateDiscoveryRequest();
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+            return (Status: response.StatusCode, ETag: response.Headers.ETag?.Tag);
+        });
+        var synthesisTasks = Enumerable.Range(0, 16).Select(async _ =>
+        {
+            await release.Task.WaitAsync(TestContext.Current.CancellationToken);
+            using var response = await client.GetAsync(
+                "/api/v1/services",
+                TestContext.Current.CancellationToken);
+            return response.StatusCode;
+        });
+
+        release.TrySetResult();
+        var discoveryResults = await Task.WhenAll(discoveryTasks);
+        var synthesisResults = await Task.WhenAll(synthesisTasks);
+
+        synthesisResults.ShouldAllBe(status => status == HttpStatusCode.OK);
+        discoveryResults.ShouldAllBe(result => result.Status == HttpStatusCode.OK && result.ETag != null);
+
+        using var conditionalRequest = CreateDiscoveryRequest();
+        conditionalRequest.Headers.IfNoneMatch.Add(new EntityTagHeaderValue(staleETag));
+        using var afterSynthesis = await client.SendAsync(
+            conditionalRequest,
+            TestContext.Current.CancellationToken);
+        afterSynthesis.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var publishedETag = afterSynthesis.Headers.ETag!.Tag;
+        publishedETag.ShouldNotBe(staleETag);
+        discoveryResults.ShouldAllBe(result =>
+            string.Equals(result.ETag, staleETag, StringComparison.Ordinal)
+            || string.Equals(result.ETag, publishedETag, StringComparison.Ordinal));
+    }
+
+    private static HttpRequestMessage CreateDiscoveryRequest()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api");
+        request.Headers.Accept.ParseAdd("application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList");
+        return request;
     }
 
     private static HttpClient CreateHttpClient(FakeKubernetesHttpApi api)

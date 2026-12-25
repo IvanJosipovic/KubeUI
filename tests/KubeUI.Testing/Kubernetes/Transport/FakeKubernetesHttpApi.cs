@@ -356,12 +356,14 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
         _watchers.Clear();
     }
 
+#pragma warning disable CA2215 // The fake owns the shared backend; base.Dispose would dispose the inner handler on client disconnect and break reconnect.
     protected override void Dispose(bool disposing)
     {
         // The production Kubernetes client owns the handler it receives and disposes it when a
         // client disconnects. This fake is the shared backend owner; Shutdown is called by the
         // test harness after the final client has disconnected.
     }
+#pragma warning restore CA2215
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -718,8 +720,8 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
                     continue;
                 }
 
-                var roleRules = string.Equals(roleBinding.RoleRef?.Kind, "ClusterRole", StringComparison.Ordinal)
-                    ? GetClusterRole(roleBinding.RoleRef.Name)?.Rules
+                var roleRules = roleBinding.RoleRef is { Kind: "ClusterRole" } clusterRoleRef
+                    ? GetClusterRole(clusterRoleRef.Name)?.Rules
                     : GetRole(roleBinding.RoleRef?.Name, roleBinding.Metadata?.NamespaceProperty)?.Rules;
                 if (roleRules is not null)
                 {
@@ -753,14 +755,51 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
 
     private async Task<HttpResponseMessage> HandleResourceAsync(HttpRequestMessage request, Route route, CancellationToken cancellationToken)
     {
+        var definitionKey = DefinitionKey(route.Group, route.ApiVersion, route.PluralName);
+        if (!_definitions.TryGetValue(definitionKey, out var definition))
+        {
+            // Publish the definition and its discovery ETag together so a concurrent discovery
+            // request cannot observe the new resource with a stale validator.
+            lock (_state.DiscoveryGate)
+            {
+                if (!_definitions.TryGetValue(definitionKey, out definition))
+                {
+                    // KubeUI seeds informers for every built-in kind it knows, but a test only needs
+                    // typed registrations for the kinds it actually uses. Synthesize an empty built-in
+                    // definition so LIST/WATCH succeeds instead of faulting on a 404. Unknown groups,
+                    // versions and CRDs still 404; CRDs are registered when their definitions are added.
+                    if (!KnownResourceMetadata.ContainsKey((route.Group, route.PluralName))
+                        && !KindOverrides.ContainsKey((route.Group, route.PluralName)))
+                    {
+                        return Error(HttpStatusCode.NotFound, $"the server could not find the requested resource {route.CollectionPath}");
+                    }
+
+                    if (!SupportedBuiltInApiVersions.TryGetValue(route.Group, out var versions)
+                        || !versions.Contains(route.ApiVersion, StringComparer.Ordinal))
+                    {
+                        return Error(HttpStatusCode.NotFound, $"the server could not find the requested resource {route.CollectionPath}");
+                    }
+
+                    var api = new GroupApiVersionKind(route.Group, route.ApiVersion, string.Empty, route.PluralName);
+                    definition = CreateDefinition(api, IsNamespacedResource(route.PluralName));
+                    _definitions[definitionKey] = definition;
+                    if (string.IsNullOrEmpty(route.Group))
+                    {
+                        InvalidateCoreDiscoveryETag();
+                    }
+                    else
+                    {
+                        InvalidateGroupedDiscoveryETag();
+                    }
+                }
+            }
+        }
+
+        // Authorize after resolving the definition so an explicit denial also applies to the
+        // first request for an unregistered built-in.
         if (!IsAllowed(request, route))
         {
             return Error(HttpStatusCode.Forbidden, $"forbidden: {request.Method} {route.CollectionPath}");
-        }
-
-        if (!_definitions.TryGetValue(DefinitionKey(route.Group, route.ApiVersion, route.PluralName), out var definition))
-        {
-            return Error(HttpStatusCode.NotFound, $"the server could not find the requested resource {route.CollectionPath}");
         }
 
         var collectionKey = CollectionKey(route);
@@ -849,7 +888,13 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
                 resource["metadata"]!["generation"] = 1;
             }
 
-            _resources[resourceKey] = resource;
+            // TryAdd keeps create atomic under concurrency: a lost race returns 409 like a
+            // real API server instead of silently overwriting the existing resource.
+            if (!_resources.TryAdd(resourceKey, resource))
+            {
+                return AlreadyExistsStatus(route, name);
+            }
+
             if (route.PluralName == "customresourcedefinitions")
             {
                 RegisterCustomResourceDefinition(resource);
@@ -1150,9 +1195,15 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
 
         if (route.Subresource == "log")
         {
-            return request.Method == HttpMethod.Get
-                ? Text(string.Empty)
-                : Error(HttpStatusCode.MethodNotAllowed, "Only GET is supported for the log subresource.");
+            if (request.Method != HttpMethod.Get)
+            {
+                return Error(HttpStatusCode.MethodNotAllowed, "Only GET is supported for the log subresource.");
+            }
+
+            // Tests inject log content through the pod annotation "kubeui.testing/log";
+            // pods without it log an empty stream like a quiesced container.
+            var log = existing["metadata"]?["annotations"]?["kubeui.testing/log"]?.GetValue<string>();
+            return Text(log ?? string.Empty);
         }
 
         if (route.Subresource == "ephemeralcontainers")
@@ -1181,6 +1232,58 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
             _resources[key] = updated;
             PublishWatch(collectionKey, "MODIFIED", updated);
             return Json(updated);
+        }
+
+        if (route.Subresource == "eviction")
+        {
+            if (request.Method != HttpMethod.Post)
+            {
+                return Error(HttpStatusCode.MethodNotAllowed, "Only POST is supported for the eviction subresource.");
+            }
+
+            var body = await ReadBodyAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!TryParseObject(body, out var eviction))
+            {
+                return BadRequestStatus("the body of the request was in an unknown format");
+            }
+
+            var evictionMetadata = eviction["metadata"] as JsonObject;
+            var evictionName = evictionMetadata?["name"]?.GetValue<string>();
+            var evictionNamespace = evictionMetadata?["namespace"]?.GetValue<string>();
+            if (!string.Equals(evictionName, route.ResourceName, StringComparison.Ordinal)
+                || !string.IsNullOrEmpty(evictionNamespace)
+                    && !string.Equals(evictionNamespace, route.Namespace, StringComparison.Ordinal))
+            {
+                return BadRequestStatus("eviction metadata must match the targeted Pod");
+            }
+
+            if (HasFinalizers(existing) && existing["metadata"]?["deletionTimestamp"] is null)
+            {
+                var updated = existing.DeepClone().AsObject();
+                updated["metadata"]!["deletionTimestamp"] = DateTime.UtcNow;
+                updated["metadata"]!["resourceVersion"] = CurrentResourceVersion();
+                _resources[key] = updated;
+                PublishWatch(collectionKey, "MODIFIED", updated);
+            }
+            else
+            {
+                _resources.TryRemove(key, out _);
+                PublishWatch(collectionKey, "DELETED", existing);
+            }
+
+            return Json(new JsonObject
+            {
+                ["apiVersion"] = "v1",
+                ["kind"] = "Status",
+                ["status"] = "Success",
+                ["details"] = new JsonObject
+                {
+                    ["name"] = existing["metadata"]?["name"]?.DeepClone(),
+                    ["kind"] = "pods",
+                    ["uid"] = existing["metadata"]?["uid"]?.DeepClone(),
+                },
+                ["code"] = (int)HttpStatusCode.Created,
+            }, HttpStatusCode.Created);
         }
 
         if (route.Subresource == "status")
@@ -1251,11 +1354,8 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
     {
         var replicas = resource["spec"]?["replicas"]?.GetValue<int?>() ?? 0;
         var statusReplicas = resource["status"]?["replicas"]?.GetValue<int?>() ?? replicas;
-        var selector = resource["status"]?["selector"]?.DeepClone()
-            ?? new JsonObject
-            {
-                ["matchLabels"] = resource["spec"]?["selector"]?["matchLabels"]?.DeepClone() ?? new JsonObject(),
-            };
+        var selector = resource["status"]?["selector"]?.GetValue<string>()
+            ?? FormatScaleSelector(resource["spec"]?["selector"]?["matchLabels"]?.AsObject());
 
         return new JsonObject
         {
@@ -1276,6 +1376,12 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
             },
         };
     }
+
+    private static string FormatScaleSelector(JsonObject? matchLabels)
+        => matchLabels is null
+            ? string.Empty
+            : string.Join(",", matchLabels.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => $"{pair.Key}={pair.Value?.ToString() ?? string.Empty}"));
 
     private HttpResponseMessage ListResponse(HttpRequestMessage request, Route route, ResourceDefinition definition)
     {
@@ -1946,7 +2052,8 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
                 label.Length is > 0 and <= 63
                 && label[0] != '-'
                 && label[^1] != '-'
-                && label.All(character => char.IsAsciiLetterOrDigit(character) || character == '-'));
+                // RFC 1123 subdomains are lowercase; a real API server rejects uppercase names.
+                && label.All(character => char.IsAsciiDigit(character) || character is (>= 'a' and <= 'z') or '-'));
 
     private static string EncodeContinueToken(int offset)
         => Convert.ToBase64String(Encoding.UTF8.GetBytes(offset.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -2430,6 +2537,12 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
         _state.GroupedDiscoveryETag = $"\"fake-discovery-groups-v{revision}\"";
     }
 
+    private void InvalidateCoreDiscoveryETag()
+    {
+        var revision = ++_state.CoreDiscoveryRevision;
+        _state.CoreDiscoveryETag = $"\"fake-discovery-core-v{revision}\"";
+    }
+
     private void RegisterPolicyResources(JsonObject resource)
     {
         var kind = resource["kind"]?.GetValue<string>();
@@ -2478,7 +2591,14 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
 
     private void RegisterPolicyResource(string group, string resourceName)
     {
-        const string apiVersion = "v1";
+        // RBAC rules may reference resources in groups the fake does not otherwise serve.
+        // Register them at the version a real cluster exposes for the group; unknown groups
+        // stay unregistered so discovery is not polluted with versions Kind will not have.
+        if (!PolicyGroupVersions.TryGetValue(group, out var apiVersion))
+        {
+            return;
+        }
+
         var key = DefinitionKey(group, apiVersion, resourceName);
         _definitions.TryAdd(
             key,
@@ -2486,6 +2606,24 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
                 new GroupApiVersionKind(group, apiVersion, InferKind(resourceName), resourceName),
                 IsNamespacedResource(resourceName)));
     }
+
+    /// <summary>Serving versions for groups commonly referenced by RBAC rules, matching Kind.</summary>
+    private static readonly Dictionary<string, string> PolicyGroupVersions = new(StringComparer.Ordinal)
+    {
+        [string.Empty] = "v1",
+        ["apps"] = "v1",
+        ["autoscaling"] = "v2",
+        ["batch"] = "v1",
+        ["coordination.k8s.io"] = "v1",
+        ["discovery.k8s.io"] = "v1",
+        ["events.k8s.io"] = "v1",
+        ["apiextensions.k8s.io"] = "v1",
+        ["networking.k8s.io"] = "v1",
+        ["policy"] = "v1",
+        ["rbac.authorization.k8s.io"] = "v1",
+        ["storage.k8s.io"] = "v1",
+        ["metrics.k8s.io"] = "v1beta1",
+    };
 
     private static bool IsNamespacedResource(string resource)
         => resource is not ("namespaces"
@@ -2610,8 +2748,8 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
                     continue;
                 }
 
-                var rules = string.Equals(roleBinding.RoleRef?.Kind, "ClusterRole", StringComparison.Ordinal)
-                    ? GetClusterRole(roleBinding.RoleRef.Name)?.Rules
+                var rules = roleBinding.RoleRef is { Kind: "ClusterRole" } clusterRoleRef
+                    ? GetClusterRole(clusterRoleRef.Name)?.Rules
                     : GetRole(roleBinding.RoleRef?.Name, roleBinding.Metadata?.NamespaceProperty)?.Rules;
                 if (RulesAllow(rules, group, resource, verb, subresource, resourceName))
                 {
@@ -2869,9 +3007,15 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
 
         if (allowBookmarks)
         {
+            var metadata = new JsonObject { ["resourceVersion"] = currentVersion };
+            if (sendInitialEvents)
+            {
+                metadata["annotations"] = new JsonObject { ["k8s.io/initial-events-end"] = "true" };
+            }
+
             PublishWatch(channel, "BOOKMARK", new JsonObject
             {
-                ["metadata"] = new JsonObject { ["resourceVersion"] = currentVersion },
+                ["metadata"] = metadata,
             });
         }
 
@@ -2989,7 +3133,8 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
         public override long Length => 0;
         public override long Position { get => 0; set => throw new NotSupportedException(); }
         public override void Flush() => throw new NotSupportedException();
-        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).GetAwaiter().GetResult();
+        // Stream.Read is synchronous, so block on a Task (never on an incomplete ValueTask directly).
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask().GetAwaiter().GetResult();
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, token, shutdownCancellation);
@@ -3263,7 +3408,9 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
         var singular = metadata.SingularName ?? InferSingular(api.PluralName);
         var kind = KindOverrides.TryGetValue((api.Group, api.PluralName), out var knownKind)
             ? knownKind
-            : string.IsNullOrEmpty(api.Kind) ? InferKind(api.PluralName) : api.Kind;
+            : metadata.ListKind is { Length: > 4 } metadataListKind && metadataListKind.EndsWith("List", StringComparison.Ordinal)
+                ? metadataListKind[..^4]
+                : string.IsNullOrEmpty(api.Kind) ? InferKind(api.PluralName) : api.Kind;
         var listKind = metadata.ListKind ?? kind + "List";
         var subresources = metadata.Subresources ?? [];
         var normalizedApi = new GroupApiVersionKind(api.Group, api.ApiVersion, kind, api.PluralName);
@@ -3286,6 +3433,32 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
     {
         public static ResourceMetadata Default { get; } = new();
     }
+
+    // Versions the fake advertises for built-in groups. Synthesis must not invent a definition
+    // for a version a real API server would reject with 404.
+    private static readonly Dictionary<string, string[]> SupportedBuiltInApiVersions = new(StringComparer.Ordinal)
+    {
+        [""] = ["v1"],
+        ["admissionregistration.k8s.io"] = ["v1"],
+        ["apiextensions.k8s.io"] = ["v1"],
+        ["apiregistration.k8s.io"] = ["v1"],
+        ["apps"] = ["v1"],
+        ["authentication.k8s.io"] = ["v1"],
+        ["authorization.k8s.io"] = ["v1"],
+        ["autoscaling"] = ["v1", "v2"],
+        ["batch"] = ["v1"],
+        ["certificates.k8s.io"] = ["v1"],
+        ["coordination.k8s.io"] = ["v1"],
+        ["discovery.k8s.io"] = ["v1"],
+        ["events.k8s.io"] = ["v1"],
+        ["flowcontrol.apiserver.k8s.io"] = ["v1"],
+        ["networking.k8s.io"] = ["v1"],
+        ["node.k8s.io"] = ["v1"],
+        ["policy"] = ["v1"],
+        ["rbac.authorization.k8s.io"] = ["v1"],
+        ["scheduling.k8s.io"] = ["v1"],
+        ["storage.k8s.io"] = ["v1"],
+    };
 
     private static readonly ResourceSubresource StatusSubresource = new(
         "status",
@@ -3407,6 +3580,7 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
         public string CoreDiscoveryETag = "\"fake-discovery-core-v1\"";
         public string GroupedDiscoveryETag = "\"fake-discovery-groups-v1\"";
         public long GroupedDiscoveryRevision = 1;
+        public long CoreDiscoveryRevision = 1;
         public long ResourceVersion;
         public int ServiceIpCounter;
     }

@@ -9,11 +9,13 @@ using YamlDotNet.Core;
 
 namespace KubeUI.Kubernetes.Tests.Configuration;
 
+#pragma warning disable CA1711 // xUnit collection-definition type name is the collection key; the "Collection" suffix is the xUnit convention
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class KubernetesYamlCollection
 {
     public const string Name = "Kubernetes YAML";
 }
+#pragma warning restore CA1711
 
 [Collection(KubernetesYamlCollection.Name)]
 public class KubernetesYamlTests : IDisposable
@@ -28,6 +30,7 @@ public class KubernetesYamlTests : IDisposable
     public void Dispose()
     {
         KubernetesYaml.UseStaticContext = _previousStaticContext;
+        GC.SuppressFinalize(this);
     }
 
     [Fact]
@@ -125,7 +128,7 @@ public class KubernetesYamlTests : IDisposable
     }
 
     [Fact]
-    public void JsonContext_KnowsEveryYamlApiModelExceptListsAndWatchEvents()
+    public void JsonContexts_KnowEveryYamlApiModelExceptListsAndWatchEvents()
     {
         var yamlContext = new KubernetesYamlStaticContext();
         var modelTypes = typeof(V1Pod).Assembly.GetTypes()
@@ -135,7 +138,8 @@ public class KubernetesYamlTests : IDisposable
             .ToArray();
 
         var missingModelTypes = modelTypes
-            .Where(modelType => KubernetesJsonStaticContext.Default.GetTypeInfo(modelType) is null)
+            .Where(modelType => KubernetesJsonStaticContext.Default.GetTypeInfo(modelType) is null
+                && k8s.SourceGenerationContext.Default.GetTypeInfo(modelType) is null)
             .Select(modelType => modelType.FullName)
             .ToArray();
 
@@ -900,7 +904,7 @@ public class KubernetesYamlTests : IDisposable
               unknownField: value
             """.ReplaceLineEndings("\n");
 
-        Should.Throw<YamlException>(() => KubernetesYaml.Deserialize(yaml, typeof(V1Pod), strict: true));
+        Should.Throw<YamlException>(() => KubernetesYaml.Deserialize<V1Pod>(yaml, strict: true));
     }
 
     [Fact]

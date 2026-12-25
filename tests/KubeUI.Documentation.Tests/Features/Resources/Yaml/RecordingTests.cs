@@ -1,13 +1,12 @@
 using k8s.Models;
-using KubeUI.Avalonia.Features.Resources.Yaml;
 using KubeUI.Documentation.Tests.Infra;
+using KubeUI.Features.Resources.Yaml;
 
 namespace KubeUI.Documentation.Tests.Features.Resources.Yaml;
 
 public sealed class RecordingTests
 {
     [DocumentationVideoTheory]
-    [Obsolete]
     public Task Inspect_pod_yaml_video(string theme)
     {
         return KubeUIWalkthrough.Create(theme, "inspect-pod-yaml")
@@ -66,8 +65,9 @@ public sealed class RecordingTests
             .Speak(
                 "Hovering over imagePullPolicy gives me context for the field. To see the values I can use, I'll open completion after clearing the mistake.",
                 readyWhen: control => control is ResourceYamlView yamlView
-                    && yamlView.ViewModel.HasActionFailureResult
-                    && yamlView.ViewModel.ActionResultMessage?.Contains(
+                    && yamlView.ViewModel is { } vm
+                    && vm.HasActionFailureResult
+                    && vm.ActionResultMessage?.Contains(
                         "imagePullPolicy",
                         StringComparison.Ordinal) == true)
             .HoverYamlHeader("imagePullPolicy")
