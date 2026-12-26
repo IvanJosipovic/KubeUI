@@ -308,6 +308,11 @@ public sealed class KubernetesYamlTests : IDisposable
         K8SConfiguration config = new()
         {
             CurrentContext = "dev",
+            Preferences = new Dictionary<string, object>
+            {
+                ["recentFile"] = true,
+                ["colors"] = new Dictionary<string, object> { ["prompt"] = "blue" },
+            },
             Contexts = [new Context
             {
                 Name = "dev",
@@ -315,7 +320,23 @@ public sealed class KubernetesYamlTests : IDisposable
                 Extensions = [extension],
             }],
             Clusters = [new k8s.KubeConfigModels.Cluster { Name = "dev", ClusterEndpoint = new ClusterEndpoint { Server = "https://example.test" } }],
-            Users = [new User { Name = "dev", UserCredentials = new UserCredentials { Token = "token" } }],
+            Users = [new User
+            {
+                Name = "dev",
+                UserCredentials = new UserCredentials
+                {
+                    Token = "token",
+                    ExternalExecution = new ExternalExecution
+                    {
+                        ApiVersion = "client.authentication.k8s.io/v1",
+                        Command = "kubectl",
+                        EnvironmentVariables = [new Dictionary<string, string> { ["KUBECONFIG_TEST"] = "enabled" }],
+                        Arguments = ["get", "token"],
+                        InstallHint = "Install kubectl",
+                        ProvideClusterInfo = true,
+                    },
+                },
+            }],
             Extensions = [extension],
         };
 
@@ -323,9 +344,15 @@ public sealed class KubernetesYamlTests : IDisposable
         var restored = _serializer.Deserialize<K8SConfiguration>(yaml);
 
         restored.CurrentContext.ShouldBe("dev");
+        restored.Preferences["recentFile"].ShouldBe(true);
+        restored.Preferences["colors"].ShouldBeOfType<Dictionary<object, object>>()
+            ["prompt"].ShouldBe("blue");
         restored.Contexts.ShouldHaveSingleItem().ContextDetails.Cluster.ShouldBe("dev");
         restored.Clusters.ShouldHaveSingleItem().ClusterEndpoint.Server.ShouldBe("https://example.test");
         restored.Users.ShouldHaveSingleItem().UserCredentials.Token.ShouldBe("token");
+        restored.Users.Single().UserCredentials.ExternalExecution.ShouldNotBeNull();
+        restored.Users.Single().UserCredentials.ExternalExecution.EnvironmentVariables.ShouldBe(
+            [new Dictionary<string, string> { ["KUBECONFIG_TEST"] = "enabled" }]);
         AssertExtension(restored.Extensions.ShouldHaveSingleItem());
         AssertExtension(restored.Contexts.Single().Extensions.ShouldHaveSingleItem());
     }
