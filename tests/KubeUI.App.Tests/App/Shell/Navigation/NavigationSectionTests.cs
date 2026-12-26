@@ -158,6 +158,9 @@ public sealed class NavigationSectionTests
             config => config.Resources = [CreateCiliumCrd("cilium.io")],
             connect: false);
         await workspace.Connect();
+        await workspace.Runtime.SeedResource<V1CustomResourceDefinition>(
+            waitForReady: true,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         using var node = new ClusterNavigationNode(workspace);
         var provider = new HubbleNavigationSectionProvider(enabled: true);
