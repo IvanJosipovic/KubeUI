@@ -1,6 +1,7 @@
 using System.Collections;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
+using Avalonia.LogicalTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using k8s.Models;
@@ -15,6 +16,8 @@ namespace KubeUI.Features.Clusters.Presentation;
 /// </summary>
 public sealed class NamespaceScopePicker : UserControl
 {
+    private readonly MultiComboBox _picker;
+
     /// <summary>Identifies <see cref="Namespaces"/>.</summary>
     public static readonly DirectProperty<NamespaceScopePicker, IEnumerable?> NamespacesProperty =
         AvaloniaProperty.RegisterDirect<NamespaceScopePicker, IEnumerable?>(nameof(Namespaces), x => x.Namespaces, (x, value) => x.Namespaces = value);
@@ -68,6 +71,7 @@ public sealed class NamespaceScopePicker : UserControl
         picker.Bind(ItemsControl.ItemsSourceProperty, CompiledBinding.Create<NamespaceScopePicker, IEnumerable?>(x => x.Namespaces, source: this));
         picker.Bind(MultiComboBox.SelectedItemsProperty, CompiledBinding.Create<NamespaceScopePicker, IList?>(x => x.SelectedNamespaces, source: this, mode: BindingMode.OneWay));
         picker.Bind(IsEnabledProperty, CompiledBinding.Create<NamespaceScopePicker, bool>(x => x.IsSelectionEnabled, source: this));
+        _picker = picker;
 
         ToggleButton link = new()
         {
@@ -128,5 +132,27 @@ public sealed class NamespaceScopePicker : UserControl
     {
         get => _pickerWidth;
         set => SetAndRaise(PickerWidthProperty, ref _pickerWidth, value);
+    }
+
+    /// <summary>
+    /// Clears item-container selection that no longer matches the caller-owned list after the
+    /// picker is reattached. Ursa can restore a stale checked item when its container is reused.
+    /// </summary>
+    protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToLogicalTree(e);
+        if (_picker.Presenter?.Panel is not { } panel)
+            return;
+
+        foreach (var control in panel.Children)
+        {
+            if (control is MultiComboBoxItem item
+                && item.IsSelected
+                && item.DataContext is not null
+                && (SelectedNamespaces is null || !SelectedNamespaces.Contains(item.DataContext)))
+            {
+                item.IsSelected = false;
+            }
+        }
     }
 }

@@ -76,11 +76,13 @@ public sealed partial class PodLogsView : KubeUIView<PodLogsViewModel>
                     new FluentIcon().Icon(Icon.Warning),
                     new TextBlock()
                         .MaxWidth(320)
+                        .VerticalAlignment(VerticalAlignment.Center)
                         .Text(vm, x => x.LogUpdateStatus)
                         .TextTrimming(TextTrimming.CharacterEllipsis),
                     new Button()
                         .Command(vm, x => x.FollowLogsCommand)
-                        .Content(ResourcesLanguageManager.Instance.PodLogsView_ResumeFollowing.ToBinding()))
+                        .ToolTip_Tip(ResourcesLanguageManager.Instance.PodLogsView_ResumeFollowing.ToBinding())
+                        .Content(new FluentIcon().Icon(Icon.ArrowDownload)))
                     .IsVisible(vm, x => x.IsDisplayPaused)
             );
     }
