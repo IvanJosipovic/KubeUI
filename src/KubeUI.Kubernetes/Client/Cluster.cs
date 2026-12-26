@@ -37,9 +37,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
     private KubernetesOpenApiSchemaLoader _openApiSchemaLoader;
     private KubernetesApiDiscoveryClient? _discoveryClient;
-    private readonly Lock _discoveryRefreshGate = new();
-    private Task? _discoveryRefreshTask;
-    private bool _discoveryRefreshRequested;
+    private ApiDiscoveryRefreshCoordinator? _apiDiscoveryRefreshCoordinator;
+    private ApiDiscoverySnapshot? _apiDiscoverySnapshot;
 
     private IClusterSettingsStore _settings;
 
@@ -53,6 +52,9 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public event Action<IClusterRuntime, GroupApiVersionKind>? ResourceSeeded;
     public event Action<IClusterRuntime, GroupApiVersionKind>? ResourceUnseeded;
 
+    /// <inheritdoc />
+    public event Action<IClusterRuntime, ApiDiscoverySnapshot>? ApiDiscoverySnapshotRefreshed;
+
     private readonly SemaphoreSlim _connectionLimiter = new(1, 1);
     private readonly SemaphoreSlim _connectionLifecycleLimiter = new(1, 1);
     private CancellationTokenSource? _metricsInitializationCancellation;
@@ -60,6 +62,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     private int _disposeStarted;
 
     private CancellationTokenSource? _resourceInformerCancellationTokenSource = new();
+    private readonly Lock _resourceInformerCancellationGate = new();
+    private bool _resourceInformerStopping;
     private ConcurrentBag<Task> _resourceInformerTasks = [];
     private IDisposable? _namespaceSubscription;
 
@@ -102,6 +106,9 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     /// </summary>
     [ObservableProperty]
     public partial ClusterModelCatalog ModelCatalog { get; set; }
+
+    /// <inheritdoc />
+    public ApiDiscoverySnapshot? ApiDiscoverySnapshot => _apiDiscoverySnapshot;
 
     [ObservableProperty]
     public partial ReadOnlyObservableCollection<V1Namespace> Namespaces { get; set; }
@@ -238,7 +245,10 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
                             Client = KubernetesClientFactory(config);
                         }
 
-                        EnsureResourceInformerCancellationTokenSource();
+                        StartResourceInformerLifetime();
+                        _apiDiscoveryRefreshCoordinator ??= new ApiDiscoveryRefreshCoordinator(
+                            RefreshApiGroupDiscoveryListCoreAsync,
+                            _resourceInformerCancellationTokenSource!.Token);
 
                         await UpdateNamespacePermission().ConfigureAwait(true);
 
@@ -336,12 +346,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         ClearSeededResources();
         Client = null;
         _openApiSchemaLoader.Reset();
-        lock (_discoveryRefreshGate)
-        {
-            _discoveryClient = null;
-            _discoveryRefreshTask = null;
-            _discoveryRefreshRequested = false;
-        }
+        _discoveryClient = null;
+        _apiDiscoverySnapshot = null;
         ResetAuthorizationIndex();
     }
 
@@ -380,12 +386,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
                 Client = null;
                 Connected = false;
                 _openApiSchemaLoader.Reset();
-                lock (_discoveryRefreshGate)
-                {
-                    _discoveryClient = null;
-                    _discoveryRefreshTask = null;
-                    _discoveryRefreshRequested = false;
-                }
+                _discoveryClient = null;
+                _apiDiscoverySnapshot = null;
 
                 Status = ClusterStatus.None;
                 LastError = null;
@@ -511,6 +513,11 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         {
             await seedTask.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (informerCancellationToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            container.RemoveSeedTask(seedTask);
+            return;
+        }
         catch
         {
             container.RemoveSeedTask(seedTask);
@@ -561,25 +568,48 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         var container = (ContainerClass<GenericKubernetesObject>)Objects.GetOrAdd(
             kind,
             _ => new ContainerClass<GenericKubernetesObject>());
+        var informerCancellationToken = GetResourceInformerCancellationToken();
+        if (informerCancellationToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
 
         var seedTask = container.GetOrCreateSeedTask(async () =>
         {
-            var informer = new ResourceInformer<GenericKubernetesObject>(
-                Client ?? throw new InvalidOperationException("Cluster is not connected."),
-                _serviceProvider.GetRequiredService<IHostApplicationLifetime>(),
-                _loggerFactory.CreateLogger<ResourceInformer<GenericKubernetesObject>>(),
-                resourceListLimit: 10000,
-                groupApiVersionKind: kind);
+            var informers = new List<ResourceInformer<GenericKubernetesObject>>();
+            if (CanI(kind, Verb.List) && CanI(kind, Verb.Watch))
+            {
+                informers.Add(CreateGenericResourceInformer(kind, container, null, informerCancellationToken));
+            }
+            else
+            {
+                if (!TryFindDiscoveryResource(kind))
+                {
+                    await RefreshApiGroupDiscoveryListAsync().WaitAsync(informerCancellationToken).ConfigureAwait(false);
+                }
 
-            container.Informers.Add(informer);
-            container.InformerRegistrations.Add(informer.Register(GetGenericResourceInformerCallback(kind)));
+                if (!TryFindDiscoveryResource(kind) || !IsResourceNamespaced(kind))
+                {
+                    return;
+                }
 
-            informer.StartWatching();
+                foreach (var namespaceResource in GetResourceList<V1Namespace>())
+                {
+                    var @namespace = namespaceResource.Name();
+                    if (string.IsNullOrWhiteSpace(@namespace)
+                        || !CanI(kind, Verb.List, @namespace)
+                        || !CanI(kind, Verb.Watch, @namespace))
+                    {
+                        continue;
+                    }
 
-            var informerCancellationToken = GetResourceInformerCancellationToken();
-            _resourceInformerTasks.Add(Task.Run(() => informer.RunInfinite(informerCancellationToken)));
+                    informers.Add(CreateGenericResourceInformer(kind, container, @namespace, informerCancellationToken));
+                }
+            }
+
             using var readinessCancellation = CreateReadinessToken(informerCancellationToken, cancellationToken);
-            await informer.ReadyAsync(readinessCancellation?.Token ?? informerCancellationToken).ConfigureAwait(false);
+            await Task.WhenAll(informers.Select(informer => informer.ReadyAsync(
+                readinessCancellation?.Token ?? informerCancellationToken))).ConfigureAwait(false);
 
             if (container.IsSeeded)
             {
@@ -591,6 +621,11 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         {
             await seedTask.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (informerCancellationToken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            container.RemoveSeedTask(seedTask);
+            return;
+        }
         catch
         {
             container.RemoveSeedTask(seedTask);
@@ -599,7 +634,6 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
         if (waitForReady)
         {
-            var informerCancellationToken = GetResourceInformerCancellationToken();
             using var readinessCancellation = CreateReadinessToken(informerCancellationToken, cancellationToken);
             await IsResourceReady<GenericKubernetesObject>(kind, readinessCancellation?.Token ?? informerCancellationToken).ConfigureAwait(false);
         }
@@ -608,6 +642,27 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         {
             container.RemoveSeedTask(seedTask);
         }
+    }
+
+    private ResourceInformer<GenericKubernetesObject> CreateGenericResourceInformer(
+        GroupApiVersionKind kind,
+        ContainerClass<GenericKubernetesObject> container,
+        string? @namespace,
+        CancellationToken informerCancellationToken)
+    {
+        var informer = new ResourceInformer<GenericKubernetesObject>(
+            Client ?? throw new InvalidOperationException("Cluster is not connected."),
+            _serviceProvider.GetRequiredService<IHostApplicationLifetime>(),
+            _loggerFactory.CreateLogger<ResourceInformer<GenericKubernetesObject>>(),
+            @namespace: @namespace,
+            resourceListLimit: 10000,
+            groupApiVersionKind: kind);
+
+        container.Informers.Add(informer);
+        container.InformerRegistrations.Add(informer.Register(GetGenericResourceInformerCallback(kind)));
+        informer.StartWatching();
+        TrackResourceInformerTask(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
+        return informer;
     }
 
     private ResourceInformerCallback<IKubernetesObject<V1ObjectMeta>> GetGenericResourceInformerCallback(GroupApiVersionKind kind)
@@ -737,9 +792,13 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
                         if (item is V1CustomResourceDefinition crd2)
                         {
                             RemoveCustomResourceDefinitionArtifacts(crd2);
-                            _ = RefreshApiGroupDiscoveryListAsync();
                         }
                         break;
+                }
+
+                if (item is V1CustomResourceDefinition definition)
+                {
+                    _apiDiscoveryRefreshCoordinator?.ObserveCustomResourceDefinitionEvent(eventType, definition);
                 }
 
                 OnChange?.Invoke(eventType, kind, item);
@@ -748,39 +807,9 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     }
 
     private Task RefreshApiGroupDiscoveryListAsync()
-    {
-        lock (_discoveryRefreshGate)
-        {
-            _discoveryRefreshRequested = true;
-            if (_discoveryRefreshTask is null || _discoveryRefreshTask.IsCompleted)
-            {
-                _discoveryRefreshTask = RunDiscoveryRefreshWorkerAsync();
-            }
+        => _apiDiscoveryRefreshCoordinator?.RefreshImmediatelyAsync() ?? Task.CompletedTask;
 
-            return _discoveryRefreshTask;
-        }
-    }
-
-    private async Task RunDiscoveryRefreshWorkerAsync()
-    {
-        while (true)
-        {
-            lock (_discoveryRefreshGate)
-            {
-                if (!_discoveryRefreshRequested)
-                {
-                    _discoveryRefreshTask = null;
-                    return;
-                }
-
-                _discoveryRefreshRequested = false;
-            }
-
-            await RefreshApiGroupDiscoveryListCoreAsync().ConfigureAwait(false);
-        }
-    }
-
-    private async Task RefreshApiGroupDiscoveryListCoreAsync()
+    private async Task<ApiDiscoverySnapshot?> RefreshApiGroupDiscoveryListCoreAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -792,17 +821,45 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
                     _logger.LogDebug("Skipping API discovery refresh for disconnected cluster {Name}.", Name);
                 }
 
-                return;
+                return null;
             }
 
             _discoveryClient ??= new KubernetesApiDiscoveryClient(kubernetesClient);
-            await _discoveryClient.RefreshAsync(
-                _resourceInformerCancellationTokenSource?.Token ?? CancellationToken.None).ConfigureAwait(false);
+            await _discoveryClient.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = _discoveryClient.Snapshot
+                ?? throw new InvalidOperationException("API discovery completed without a snapshot.");
+            var removedKinds = ModelCatalog.ReplaceDiscoveredCustomResources(snapshot.Resources);
+            foreach (var removedKind in removedKinds)
+            {
+                InvalidateSeededResource(removedKind);
+            }
+
+            _apiDiscoverySnapshot = snapshot;
+            ApiDiscoverySnapshotRefreshed?.Invoke(this, snapshot);
+            return snapshot;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return null;
         }
         catch (Exception ex)
         {
             Activity.Current?.SetStatus(ActivityStatusCode.Error, ex.Message);
             _logger.LogError(ex, "Unable to refresh API discovery for cluster {Name}", Name);
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task RefreshApiDiscoveryAsync()
+    {
+        var shutdownToken = GetResourceInformerCancellationToken();
+        try
+        {
+            await RefreshApiGroupDiscoveryListAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+        {
         }
     }
 
@@ -850,7 +907,6 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             InvalidateSeededResource(previous);
         }
 
-        _ = RefreshApiGroupDiscoveryListAsync();
     }
 
     private void RemoveCustomResourceDefinitionArtifacts(V1CustomResourceDefinition crd)
@@ -1239,8 +1295,21 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
     private async Task StopResourceInformersAsync()
     {
-        var cancellationTokenSource = Interlocked.Exchange(ref _resourceInformerCancellationTokenSource, null);
+        CancellationTokenSource? cancellationTokenSource;
+        lock (_resourceInformerCancellationGate)
+        {
+            _resourceInformerStopping = true;
+            cancellationTokenSource = _resourceInformerCancellationTokenSource;
+            _resourceInformerCancellationTokenSource = null;
+        }
+
         cancellationTokenSource?.Cancel();
+
+        var apiDiscoveryRefreshCoordinator = Interlocked.Exchange(ref _apiDiscoveryRefreshCoordinator, null);
+        if (apiDiscoveryRefreshCoordinator is not null)
+        {
+            await apiDiscoveryRefreshCoordinator.DisposeAsync().ConfigureAwait(false);
+        }
 
         // Detach the client immediately so no new informers can be created against it,
         // but keep it alive until the running informers have stopped. The client owns
@@ -1291,6 +1360,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         }
 
         ModelCatalog.RemoveAllCustomResourceDefinitions();
+        _apiDiscoverySnapshot = null;
     }
 
     private void ClearSeededResources()
@@ -1315,8 +1385,16 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
     private CancellationToken GetResourceInformerCancellationToken()
     {
-        EnsureResourceInformerCancellationTokenSource();
-        return _resourceInformerCancellationTokenSource!.Token;
+        lock (_resourceInformerCancellationGate)
+        {
+            if (_resourceInformerStopping)
+            {
+                return new CancellationToken(canceled: true);
+            }
+
+            EnsureResourceInformerCancellationTokenSourceCore();
+            return _resourceInformerCancellationTokenSource!.Token;
+        }
     }
 
     private static CancellationTokenSource? CreateReadinessToken(
@@ -1328,9 +1406,18 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             : null;
     }
 
-    private void EnsureResourceInformerCancellationTokenSource()
+    private void StartResourceInformerLifetime()
     {
-        if (_resourceInformerCancellationTokenSource == null || _resourceInformerCancellationTokenSource.IsCancellationRequested)
+        lock (_resourceInformerCancellationGate)
+        {
+            _resourceInformerStopping = false;
+            EnsureResourceInformerCancellationTokenSourceCore();
+        }
+    }
+
+    private void EnsureResourceInformerCancellationTokenSourceCore()
+    {
+        if (_resourceInformerCancellationTokenSource is null || _resourceInformerCancellationTokenSource.IsCancellationRequested)
         {
             _resourceInformerCancellationTokenSource?.Dispose();
             _resourceInformerCancellationTokenSource = new CancellationTokenSource();

@@ -2,11 +2,6 @@ name: Build Test
 
 on:
   workflow_call:
-    inputs:
-      source_ref:
-        type: string
-        required: false
-        default: ""
 
 jobs:
   build-test:
@@ -14,10 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.source_ref || github.sha }}
-          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Setup .NET Core
         uses: actions/setup-dotnet@v6
@@ -36,19 +28,23 @@ jobs:
         run: dotnet build --configuration Release
 
       - name: Test
+        env:
+          DOTNET_CreateDumpDiagnostics: "1"
         run: |
           dotnet test \
             --configuration Release \
             --no-build \
-            --hangdump \
-            --hangdump-timeout 5m
+            --diagnostic \
+            --diagnostic-synchronous-write
 
-      - name: Upload test dump
-        if: failure()
+      - name: Upload test diagnostics
+        if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: test-diagnostics
           path: TestResults/
+          retention-days: 3
+          compression-level: 1
 
       - name: Test Report
         uses: dorny/test-reporter@v3
@@ -70,36 +66,12 @@ jobs:
       - name: Coverage
         uses: codecov/codecov-action@v7
         with:
+          token: ${{ secrets.CODECOV_TOKEN }}
           files: TestResults/*.cobertura.xml
           fail_ci_if_error: false
 
   build-website:
     name: Build Website
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.source_ref || github.sha }}
-          persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: website/.nvmrc
-          cache: npm
-          cache-dependency-path: website/package-lock.json
-
-      - name: Install website dependencies
-        working-directory: website
-        run: npm ci
-
-      - name: Build documentation website
-        working-directory: website
-        run: npm run build
-
-      - name: Upload Website
-        uses: actions/upload-artifact@v7
-        with:
-          name: website
-          path: website/build/
+    uses: $/.github/workflows/build-website.yml
+    with:
+      upload_pages_artifact: false

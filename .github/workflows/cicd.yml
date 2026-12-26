@@ -3,170 +3,115 @@ name: Release
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - 'main'
+      - 'alpha'
+      - 'beta'
 
 concurrency:
-  group: release
+  group: ${{ github.workflow }}
   cancel-in-progress: false
-  queue: single
+  queue: max
 
-permissions: {}
+permissions:
+  id-token: write
+  contents: write
+  actions: write
+  checks: write
+  issues: write
+  pull-requests: write
 
 jobs:
-  release-please:
-    name: Prepare Release
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      release_created: ${{ steps.resolve.outputs.release_created }}
-      version: ${{ steps.resolve.outputs.version }}
-      tag: ${{ steps.resolve.outputs.tag }}
-      sha: ${{ steps.resolve.outputs.sha }}
-      notes: ${{ steps.resolve.outputs.body }}
-    steps:
-      - name: Release Please
-        id: release
-        uses: googleapis/release-please-action@v5
-        with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-
-      - name: Resolve pending release
-        id: resolve
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_CREATED: ${{ steps.release.outputs.release_created }}
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag_name }}
-          RELEASE_SHA: ${{ steps.release.outputs.sha }}
-          RELEASE_BODY: ${{ steps.release.outputs.body }}
-        run: |
-          set -euo pipefail
-
-          version="$RELEASE_VERSION"
-          tag="$RELEASE_TAG"
-          sha="$RELEASE_SHA"
-          body="$RELEASE_BODY"
-
-          if [[ "$RELEASE_CREATED" != "true" ]]; then
-            manifest="$(gh api "repos/$GH_REPO/contents/.release-please-manifest.json?ref=$GITHUB_SHA" --jq '.content' | tr -d '\n')"
-            version="$(printf '%s' "$manifest" | base64 --decode | jq -er '."."')"
-            tag="v$version"
-            releases="$(gh api "repos/$GH_REPO/releases?per_page=100" | jq -c --arg tag "$tag" '[.[] | select(.draft == true and .tag_name == $tag)]')"
-            release_count="$(jq -er 'length' <<<"$releases")"
-
-            if [[ "$release_count" -eq 0 ]]; then
-              echo "release_created=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-
-            if [[ "$release_count" -ne 1 ]]; then
-              echo "::error::Expected one pending draft for $tag, found $release_count."
-              exit 1
-            fi
-
-            sha="$(jq -er '.[0].target_commitish' <<<"$releases")"
-            body="$(jq -er '.[0].body' <<<"$releases")"
-            status="$(gh api "repos/$GH_REPO/compare/$sha...$GITHUB_SHA" --jq '.status')"
-
-            if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
-              echo "::error::Pending release $tag targets $sha, which is not an ancestor of $GITHUB_SHA."
-              exit 1
-            fi
-          fi
-
-          {
-            echo "release_created=true"
-            echo "version=$version"
-            echo "tag=$tag"
-            echo "sha=$sha"
-            echo "body<<__KUBEUI_RELEASE_BODY__"
-            printf '%s\n' "$body"
-            echo "__KUBEUI_RELEASE_BODY__"
-          } >> "$GITHUB_OUTPUT"
-
-  build-test:
-    name: Build & Test
-    needs: [release-please]
-    uses: ./.github/workflows/build-test.yml
-    permissions:
-      contents: read
-      checks: write
-      pull-requests: write
-    with:
-      source_ref: ${{ needs.release-please.outputs.sha || github.sha }}
-
-  publish-matrix:
-    name: Build Installers
-    if: needs.release-please.outputs.release_created == 'true'
-    needs: [release-please, build-test]
-    uses: ./.github/workflows/publish-installer.yml
-    permissions:
-      contents: read
-      id-token: write
-    secrets: inherit
-    with:
-      package_version: ${{ needs.release-please.outputs.version }}
-      release_notes: ${{ needs.release-please.outputs.notes }}
-      source_ref: ${{ needs.release-please.outputs.sha }}
-      download_releases: true
-      enable_code_signing: true
-
-  publish-release:
-    name: Publish Release
-    needs: [release-please, publish-matrix]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: '*-artifacts'
-          path: dist
-          merge-multiple: true
-
-      - name: Upload assets and publish draft
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.release-please.outputs.tag }}
-        run: |
-          set -euo pipefail
-          gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx true
-          test -n "$(find dist -type f -print -quit)"
-          find dist -type f -print0 | xargs -0 -r gh release upload "$RELEASE_TAG" --clobber
-          gh release edit "$RELEASE_TAG" --draft=false
-
   publish-docs:
     if: github.ref == 'refs/heads/main'
     name: Publish Documentation
+    uses: $/.github/workflows/build-website.yml
+    with:
+      upload_pages_artifact: true
+    permissions:
+      contents: read
+
+  deploy-docs:
+    if: github.ref == 'refs/heads/main'
+    name: Deploy Documentation
+    needs: [publish-docs]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: website/.nvmrc
-          cache: npm
-          cache-dependency-path: website/package-lock.json
-      - working-directory: website
-        run: npm ci
-      - working-directory: website
-        run: npm run build
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: website/build
-      - uses: actions/deploy-pages@v5
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+
+      - name: Deploy to GitHub Pages
         id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+
+  build-test:
+    name: Build & Test
+    uses: ./.github/workflows/build-test.yml
+
+  semantic-release:
+    name: Bump Version
+    needs: [build-test]
+    runs-on: ubuntu-latest
+    outputs:
+      new_release_published: ${{ steps.semantic.outputs.new_release_published }}
+      new_release_version: ${{ (steps.semantic.outputs.new_release_published && steps.semantic.outputs.new_release_version) || '0.0.1-alpha.1' }}
+      new_release_notes: ${{ steps.semantic.outputs.new_release_notes }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+    - name: Semantic Release
+      uses: cycjimmy/semantic-release-action@v8.1.4
+      id: semantic
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        dry_run: true
+        extra_plugins: |
+          @semantic-release/github@12.0.10
+          conventional-changelog-conventionalcommits@9
+
+  publish-matrix:
+    name: Publish Installers
+    needs: [semantic-release]
+    uses: ./.github/workflows/publish-installer.yml
+    secrets: inherit
+    with:
+      package_version: ${{ needs.semantic-release.outputs.new_release_version }}
+      release_notes: ${{ needs.semantic-release.outputs.new_release_notes }}
+      download_releases: ${{ needs.semantic-release.outputs.new_release_published == 'true' }}
+      enable_code_signing: true
+
+  release:
+    if: needs.semantic-release.outputs.new_release_published == 'true'
+    name: Create Release
+    needs: [semantic-release, publish-matrix]
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+    - name: Download artifacts
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        path: dist/
+
+    - name: Clean Dist
+      shell: pwsh
+      run: |
+        Remove-Item -Path dist/website -Recurse -Force
+
+    - name: Semantic Release
+      uses: cycjimmy/semantic-release-action@v8.1.4
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        dry_run: false
+        extra_plugins: |
+          @semantic-release/github@12.0.10
+          conventional-changelog-conventionalcommits@9

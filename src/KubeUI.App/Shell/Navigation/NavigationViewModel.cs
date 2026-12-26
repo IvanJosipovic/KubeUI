@@ -256,6 +256,7 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
             runtime.PropertyChanged += OnClusterRuntimePropertyChanged;
         }
         cluster.Runtime.NamespaceSelectionRequired += OnNamespaceSelectionRequired;
+        cluster.CustomResourceRemoved += OnClusterCustomResourceRemoved;
         cluster.CustomResourceDefinitionChanged += OnClusterCustomResourceDefinitionChanged;
     }
 
@@ -268,6 +269,7 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
             runtime.PropertyChanged -= OnClusterRuntimePropertyChanged;
         }
         cluster.Runtime.NamespaceSelectionRequired -= OnNamespaceSelectionRequired;
+        cluster.CustomResourceRemoved -= OnClusterCustomResourceRemoved;
         cluster.CustomResourceDefinitionChanged -= OnClusterCustomResourceDefinitionChanged;
     }
 
@@ -437,6 +439,18 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
                 cluster.Runtime.Name,
                 node.NavigationItems.Count);
         }
+    }
+
+    private void OnClusterCustomResourceRemoved(ClusterWorkspace cluster, GroupApiVersionKind removedKind)
+    {
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug(
+                "Navigation dynamic resource removal received for {ClusterName}: {ResourceKind}",
+                cluster.Runtime.Name,
+                removedKind);
+        }
+        ApplyOnUiThread(cluster);
     }
 
     private void OnClusterCustomResourceDefinitionChanged(ClusterWorkspace cluster)
