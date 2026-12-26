@@ -105,7 +105,7 @@ public sealed class ResourceListViewRestoreTests
         var table = await WaitForTableAsync(view);
         await WaitForHeadersAsync(table, expectedHeaders);
         ReadHeaderLabels(table).ShouldBe(expectedHeaders);
-        viewModel.TableSource.Columns.Take(2).Select(static column => column.Key).ShouldBe(["containers", "name"]);
+        viewModel.TableSource.Columns.Take(2).Select(static column => column.Key).ShouldBe(["namespace", "name"]);
 
         tabs.SelectedIndex = 1;
         Dispatcher.UIThread.RunJobs();

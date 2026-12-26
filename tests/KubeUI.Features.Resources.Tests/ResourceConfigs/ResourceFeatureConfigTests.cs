@@ -955,7 +955,7 @@ public sealed class ResourceFeatureConfigTests
             .Columns()
             .ToDictionary(column => column.Key, StringComparer.Ordinal);
 
-        columns["size"].DisplayValue(volume).ShouldBeEmpty();
+        columns["capacity"].DisplayValue(volume).ShouldBeEmpty();
         columns["claim"].DisplayValue(volume).ShouldBeEmpty();
     }
 

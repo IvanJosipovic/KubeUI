@@ -1,3 +1,4 @@
+using k8s.Models;
 using KubeUI.Features.Resources;
 using KubeUI.Kubernetes;
 
@@ -27,4 +28,14 @@ internal sealed class HTTPRouteConfig : GatewayApiCustomResourceConfig
                     - name: example-service
                       port: 80
             """;
+
+
+    protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
+    {
+        return [
+            GatewayApiColumns.Text("hostnames", GatewayApiLanguageManager.Instance.GatewayApiColumns_Hostnames.CurrentValue()!, ".spec.hostnames"),
+            GatewayApiColumns.Text("parent-gateways", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateways.CurrentValue()!, ".status.parents[*].parentRef.name"),
+            GatewayApiColumns.Count("rules", GatewayApiLanguageManager.Instance.GatewayApiColumns_Rules.CurrentValue()!, ".spec.rules"),
+        ];
+    }
 }

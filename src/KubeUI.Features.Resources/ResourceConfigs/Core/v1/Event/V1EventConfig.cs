@@ -48,6 +48,7 @@ public sealed class V1EventConfig(IServiceProvider serviceProvider) : ResourceCo
                 Name = ResourcesLanguageManager.Instance.V1EventConfig_Count.CurrentValue()!,
                 Field = x => x?.Count ?? 0,
             },
+            AgeColumn(),
             new ResourceListColumn<Corev1Event, DateTime?>()
             {
                 Key = "last-seen",
@@ -57,7 +58,6 @@ public sealed class V1EventConfig(IServiceProvider serviceProvider) : ResourceCo
                 Sort = SortDirection.Descending,
                 Width = new GridLength(80)
             },
-            AgeColumn(),
         ];
     }
 

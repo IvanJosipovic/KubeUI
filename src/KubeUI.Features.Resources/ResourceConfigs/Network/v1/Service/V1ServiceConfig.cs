@@ -56,6 +56,30 @@ public sealed partial class V1ServiceConfig : ResourceConfig<V1Service>
                 Display = x => x.Spec?.Ports is { Count: > 0 } ports ? string.Join(", ", ports.Select(x => $"{x.Port}{(string.IsNullOrEmpty(x.Name) ? "" : ":" + x.Name)}/{x.Protocol}")) : "",
                 Field = x => x.Spec?.Ports?.FirstOrDefault()?.Port ?? 0,
             },
+            new ResourceListColumn<V1Service, string>()
+            {
+                Key = "external-ip",
+                Name = ResourcesLanguageManager.Instance.V1ServiceConfig_External_IP.CurrentValue()!,
+                Field = x =>
+                {
+                    List<string> addresses = [];
+                    if (x.Spec?.ExternalIPs is { Count: > 0 } externalIPs)
+                    {
+                        addresses.AddRange(externalIPs);
+                    }
+                    if (x.Status?.LoadBalancer?.Ingress is { Count: > 0 } ingress)
+                    {
+                        addresses.AddRange(ingress.Select(item => item.Ip ?? item.Hostname).Where(item => !string.IsNullOrEmpty(item))!);
+                    }
+                    return string.Join(", ", addresses);
+                },
+            },
+            new ResourceListColumn<V1Service, string>()
+            {
+                Key = "selector",
+                Name = ResourcesLanguageManager.Instance.V1ServiceConfig_Selector.CurrentValue()!,
+                Field = x => x.Spec?.Selector is { Count: > 0 } selector ? string.Join(", ", selector.Select(item => item.Key + "=" + item.Value)) : "",
+            },
             AgeColumn(),
         ];
     }

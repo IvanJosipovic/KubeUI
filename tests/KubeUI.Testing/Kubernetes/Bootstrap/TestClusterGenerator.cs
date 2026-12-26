@@ -170,6 +170,12 @@ public sealed class TestClusterGenerator
         api.Register<V1RoleBinding>();
         api.Register<V1ClusterRole>();
         api.Register<V1ClusterRoleBinding>();
+        api.Register<V1Endpoints>();
+        api.Register<V1ReplicationController>();
+        api.Register<V1MutatingAdmissionPolicy>();
+        api.Register<V1MutatingAdmissionPolicyBinding>();
+        api.Register<V1ValidatingAdmissionPolicy>();
+        api.Register<V1ValidatingAdmissionPolicyBinding>();
 
         foreach (IKubernetesObject resource in config.InitialResources)
         {

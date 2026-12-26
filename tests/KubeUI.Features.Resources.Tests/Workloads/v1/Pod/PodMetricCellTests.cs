@@ -1144,6 +1144,26 @@ public sealed class PodMetricCellTests
     }
 
     [AvaloniaFact]
+    public async Task pod_cpu_and_memory_columns_are_only_available_when_metrics_are_available()
+    {
+        await using var fixture = await MetricCellFixture.CreateAsync(new FakePrometheusQueryClient());
+        var config = Application.Current.GetTestServices().GetRequiredService<V1PodConfig>();
+        config.Initialize(fixture.Workspace);
+
+        fixture.SetBackend(ActiveMetricsBackend.None);
+        var unavailableColumns = config.Columns().Select(static column => column.Key).ToArray();
+        unavailableColumns.ShouldNotContain("cpu");
+        unavailableColumns.ShouldNotContain("memory");
+
+        fixture.SetBackend(ActiveMetricsBackend.KubernetesMetricsServer);
+        var availableColumns = config.Columns()
+            .Select(static column => column.Key)
+            .Where(static key => key is "cpu" or "memory")
+            .ToArray();
+        availableColumns.ShouldBe(["cpu", "memory"]);
+    }
+
+    [AvaloniaFact]
     public async Task node_resource_columns_use_history_controls_before_metrics_initialization()
     {
         await using var fixture = await MetricCellFixture.CreateAsync(new FakePrometheusQueryClient());

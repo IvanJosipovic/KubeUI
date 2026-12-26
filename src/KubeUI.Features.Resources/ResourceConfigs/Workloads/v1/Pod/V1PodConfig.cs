@@ -38,6 +38,7 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
         List<IResourceListColumn> cols =
             [
                 NameColumn(SortDirection.Ascending),
+                NamespaceColumn(),
                 new ResourceListColumn<V1Pod, int>()
                 {
                     Key = "containers",
@@ -45,7 +46,6 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
                     CustomControl = typeof(PodContainerCellView),
                     Field = x => (x.Spec?.Containers?.Count ?? 0) + (x.Spec?.InitContainers?.Count ?? 0),
                 },
-                NamespaceColumn(),
                 new ResourceListColumn<V1Pod, int>()
                 {
                     Key = "restarts",
@@ -70,7 +70,6 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
                     Name = ResourcesLanguageManager.Instance.V1PodConfig_QoS.CurrentValue()!,
                     Field = x => x?.Status?.QosClass ?? "",
                 },
-                AgeColumn(),
                 new ResourceListColumn<V1Pod, string>()
                 {
                     Key = "status",
@@ -78,11 +77,12 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
                     Field = x => x.Status?.Conditions?.FirstOrDefault(x => x.Type == "Ready")?.Status == "True" ? "Running" : x.Status?.Conditions?.FirstOrDefault(x => x.Type == "Ready")?.Reason ?? "Unknown",
                     CustomControl = typeof(PodStatusCellView),
                 },
+                AgeColumn(),
             ];
 
-        if (Cluster.Runtime.Metrics.IsMetricsAvailable)
+        if (Cluster?.Runtime.Metrics.IsMetricsAvailable == true)
         {
-            cols.Insert(3, new ResourceListColumn<V1Pod, decimal>()
+            cols.Insert(2, new ResourceListColumn<V1Pod, decimal>()
             {
                 Key = "cpu",
                 Name = ResourcesLanguageManager.Instance.V1PodConfig_CPU.CurrentValue()!,
@@ -90,7 +90,7 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
                 Field = x => GetLatestPodMetricUsage(Cluster, x, "cpu"),
                 Width = new GridLength(80)
             });
-            cols.Insert(4, new ResourceListColumn<V1Pod, decimal>()
+            cols.Insert(3, new ResourceListColumn<V1Pod, decimal>()
             {
                 Key = "memory",
                 Name = ResourcesLanguageManager.Instance.V1PodConfig_Memory.CurrentValue()!,
