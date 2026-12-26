@@ -39,22 +39,6 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
             [
                 NameColumn(SortDirection.Ascending),
                 NamespaceColumn(),
-                new ResourceListColumn<V1Pod, decimal>()
-                {
-                    Key = "cpu",
-                    Name = ResourcesLanguageManager.Instance.V1PodConfig_CPU.CurrentValue()!,
-                    CustomControl = typeof(MetricsHistoryCPUCellView),
-                    Field = x => GetLatestPodMetricUsage(Cluster, x, "cpu"),
-                    Width = new GridLength(80)
-                },
-                new ResourceListColumn<V1Pod, decimal>()
-                {
-                    Key = "memory",
-                    Name = ResourcesLanguageManager.Instance.V1PodConfig_Memory.CurrentValue()!,
-                    CustomControl = typeof(MetricsHistoryMemoryCellView),
-                    Field = x => GetLatestPodMetricUsage(Cluster, x, "memory"),
-                    Width = new GridLength(80)
-                },
                 new ResourceListColumn<V1Pod, int>()
                 {
                     Key = "containers",
@@ -95,6 +79,26 @@ public sealed partial class V1PodConfig : ResourceConfig<V1Pod>
                 },
                 AgeColumn(),
             ];
+
+        if (Cluster?.Runtime.Metrics.IsMetricsAvailable == true)
+        {
+            cols.Insert(2, new ResourceListColumn<V1Pod, decimal>()
+            {
+                Key = "cpu",
+                Name = ResourcesLanguageManager.Instance.V1PodConfig_CPU.CurrentValue()!,
+                CustomControl = typeof(MetricsHistoryCPUCellView),
+                Field = x => GetLatestPodMetricUsage(Cluster, x, "cpu"),
+                Width = new GridLength(80)
+            });
+            cols.Insert(3, new ResourceListColumn<V1Pod, decimal>()
+            {
+                Key = "memory",
+                Name = ResourcesLanguageManager.Instance.V1PodConfig_Memory.CurrentValue()!,
+                CustomControl = typeof(MetricsHistoryMemoryCellView),
+                Field = x => GetLatestPodMetricUsage(Cluster, x, "memory"),
+                Width = new GridLength(80)
+            });
+        }
 
         return cols;
     }

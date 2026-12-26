@@ -47,7 +47,7 @@ public sealed class ResourceListColumnParityTests
         { typeof(KubeUI.Features.Resources.Workloads.v1.DaemonSet.V1DaemonSetConfig), ["name", "namespace", "desired", "current", "ready", "up-to-date", "available", "node-selector", "age"] },
         { typeof(KubeUI.Features.Resources.Workloads.v1.Deployment.V1DeploymentConfig), ["name", "namespace", "pods", "replicas", "age", "status"] },
         { typeof(KubeUI.Features.Resources.Workloads.v1.Job.V1JobConfig), ["name", "namespace", "completions", "age", "conditions"] },
-        { typeof(KubeUI.Features.Resources.Workloads.v1.Pod.V1PodConfig), ["name", "namespace", "cpu", "memory", "containers", "restarts", "controlled-by", "node", "qos", "status", "age"] },
+        { typeof(KubeUI.Features.Resources.Workloads.v1.Pod.V1PodConfig), ["name", "namespace", "containers", "restarts", "controlled-by", "node", "qos", "status", "age"] },
         { typeof(KubeUI.Features.Resources.Workloads.v1.ReplicaSet.V1ReplicaSetConfig), ["name", "namespace", "desired", "current", "ready", "age"] },
         { typeof(KubeUI.Features.Resources.Workloads.v1.StatefulSet.V1StatefulSetConfig), ["name", "namespace", "pods", "replicas", "age"] },
     };
