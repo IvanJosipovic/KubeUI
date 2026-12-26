@@ -29,4 +29,20 @@ public sealed class YamlDotNetDiagnosticFactoryTests
         diagnostic.Message.ShouldBe("Value for image is not in the correct format.");
         diagnostic.Severity.ShouldBe(YamlDiagnosticSeverity.Error);
     }
+
+    [Fact]
+    public void Create_falls_back_to_the_document_start_for_an_incomplete_json_path()
+    {
+        JsonException exception = new(
+            "Invalid value",
+            "$.spec.",
+            lineNumber: null,
+            bytePositionInLine: null);
+
+        var diagnostic = YamlDotNetDiagnosticFactory.Create("spec: value", exception).ShouldHaveSingleItem();
+
+        diagnostic.StartLine.ShouldBe(1);
+        diagnostic.StartColumn.ShouldBe(1);
+        diagnostic.Severity.ShouldBe(YamlDiagnosticSeverity.Error);
+    }
 }
