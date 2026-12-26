@@ -60,7 +60,7 @@ public sealed class AgentChatViewModelTests
 
         await vm.SendCommand.ExecuteAsync(null);
 
-        session.Prompt.ShouldContain("KubeUI MCP");
+        session.Prompt.ShouldNotBeNull().ShouldContain("KubeUI MCP");
         session.Prompt.ShouldContain("FullApiVersion");
         session.Prompt.ShouldContain("pkg.crossplane.io/v1");
         session.Prompt.ShouldContain("ask for approval");

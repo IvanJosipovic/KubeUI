@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using AvaloniaEdit.Document;
 using FluentAvalonia.UI.Controls;
@@ -7,6 +8,7 @@ using KubernetesClient.Informer.Client;
 using KubeUI.Controls.Presentation;
 using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Features.Resources.Infrastructure;
+using KubeUI.Features.Resources.Settings;
 using KubeUI.Kubernetes;
 using KubeUI.Kubernetes.Serialization;
 
@@ -28,11 +30,14 @@ public partial class ResourceYamlViewModel : ViewModelBase, IClusterWorkspaceCon
 
     internal TimeSpan ValidationDebounceDelay { get; set; } = TimeSpan.FromSeconds(1);
 
+    internal IResourceAppearanceSettings SettingsService { get; }
+
     [ObservableProperty]
     public partial ClusterWorkspace? Cluster { get; set; }
 
     private IKubernetesObject<V1ObjectMeta>? _object;
 
+    [SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Public API contract; renaming is a breaking change. Revisit in next major version.")]
     public IKubernetesObject<V1ObjectMeta>? Object
     {
         get => _object;
@@ -118,20 +123,24 @@ public partial class ResourceYamlViewModel : ViewModelBase, IClusterWorkspaceCon
     public ResourceYamlViewModel(
         ILogger<ResourceYamlViewModel> logger,
         IKubernetesYamlSerializer yamlSerializer,
-        IYamlValidationService yamlValidationService)
+        IYamlValidationService yamlValidationService,
+        IResourceAppearanceSettings settingsService)
     {
         Title = ResourcesLanguageManager.Instance.ResourceYamlView_Title.CurrentValue()!;
         _logger = logger;
         _yamlSerializer = yamlSerializer;
         _yamlValidationService = yamlValidationService;
+        SettingsService = settingsService;
         AttachValidationDocument(YamlDocument);
     }
 
+    [SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Public API contract; renaming is a breaking change. Revisit in next major version.")]
     public void Initialize(ClusterWorkspace cluster, IKubernetesObject<V1ObjectMeta> @object)
     {
         Initialize(cluster, @object, resourceKind: null);
     }
 
+    [SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Public API contract; renaming is a breaking change. Revisit in next major version.")]
     public void Initialize<T>(ClusterWorkspace cluster, T @object)
         where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
@@ -395,6 +404,7 @@ public partial class ResourceYamlViewModel : ViewModelBase, IClusterWorkspaceCon
         {
             Cluster.Runtime.OnChange -= Cluster_OnChange;
         }
+        GC.SuppressFinalize(this);
     }
 
     private void AttachValidationDocument(TextDocument? document)

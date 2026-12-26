@@ -3,6 +3,7 @@
   <Import Project="..\FeatureTests.props" />
 
   <ItemGroup>
+    <Compile Remove="NativeProbe/**/*.cs" />
     <Using Include="KubeUI.Features.Resources.Assets" />
     <PackageReference Include="Moq" />
   </ItemGroup>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Collections;
 using FluentAvalonia.UI.Controls;
 using FluentIcons.Common;

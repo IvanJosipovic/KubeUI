@@ -2,6 +2,7 @@ using System.Text.Json;
 using k8s;
 using k8s.KubeConfigModels;
 using k8s.Models;
+using KubernetesClient.Informer.Client;
 using KubeUI.Kubernetes.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;

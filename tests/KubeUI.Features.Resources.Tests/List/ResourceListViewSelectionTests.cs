@@ -2,8 +2,11 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using KubeUI.App.Shell.Main;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
@@ -17,6 +20,76 @@ namespace KubeUI.Features.Resources.Tests.List;
 
 public sealed class ResourceListViewSelectionTests
 {
+    [AvaloniaFact]
+    public async Task Right_click_resource_menu_uses_application_typography()
+    {
+        var application = Application.Current!;
+        application.TryGetResource(Typography.AppFontFamilyResourceKey, ThemeVariant.Default, out var fontResource).ShouldBeTrue();
+        var expectedFont = fontResource.ShouldBeOfType<FontFamily>();
+        var settings = application.GetRequiredTestService<ISettingsService>();
+        var originalFontSize = settings.Appearance.FontSize;
+        using var cluster = await application.CreateClusterAsync();
+        using var viewModel = application.GetRequiredTestService<ResourceListViewModel<V1Pod>>();
+        viewModel.Initialize(cluster);
+        viewModel.Objects.AddOrUpdate([Pod("team-a", "typography-pod")]);
+        var view = application.GetRequiredTestService<ResourceListView>();
+        view.DataContext = viewModel;
+        var window = new MainWindow { Width = 1200, Height = 800, Content = view };
+        try
+        {
+            settings.Appearance.FontSize = 13m;
+            settings.ApplySettings();
+            window.Show();
+            var table = await TestWait.UntilValueAsync(
+                () => view.FindControl<DynamicTableView>("PART_Grid"),
+                TimeSpan.FromSeconds(5),
+                cancellationToken: TestContext.Current.CancellationToken,
+                beforePoll: () => Dispatcher.UIThread.RunJobs())
+                ?? throw new TimeoutException("Resource list table did not attach.");
+            await WaitForAsync(() => table.GetVisualDescendants().OfType<TableViewRow>()
+                .Any(row => row.DataContext is V1Pod pod && pod.Metadata.Name == "typography-pod"));
+
+            var row = FindRow(table, "typography-pod");
+            var rowText = row.GetVisualDescendants().OfType<TextBlock>()
+                .Single(text => text.Text == "typography-pod");
+            var point = RowCenter(window, row);
+            window.MouseDown(point, MouseButton.Right);
+            window.MouseUp(point, MouseButton.Right);
+            var menu = table.ContextMenu.ShouldNotBeNull();
+            await WaitForAsync(() => menu.IsOpen && menu.GetVisualDescendants().OfType<MenuItem>().Any(item => item.IsVisible));
+            viewModel.SelectionModel.SelectedItems.Cast<V1Pod>().Select(pod => pod.Metadata.Name).ShouldContain("typography-pod");
+
+            var items = menu.GetVisualDescendants().OfType<MenuItem>()
+                .Where(item => item.IsVisible && item.Header is string).ToArray();
+            items.ShouldNotBeEmpty();
+            var labels = items.SelectMany(item => item.GetVisualDescendants().OfType<TextBlock>())
+                .Where(text => text.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(text.Text)).ToArray();
+            labels.ShouldNotBeEmpty();
+            TestScreenshot.CaptureIfEnabled(TopLevel.GetTopLevel(items[0]).ShouldNotBeNull(), "ResourceListContextMenuTypography");
+            FontManager.Current.TryGetGlyphTypeface(new Typeface(rowText.FontFamily), out var rowTypeface).ShouldBeTrue();
+            FontManager.Current.TryGetGlyphTypeface(new Typeface(labels[0].FontFamily), out var menuTypeface).ShouldBeTrue();
+            menuTypeface.FamilyName.ShouldBe(rowTypeface.FamilyName);
+            rowText.FontFamily.ShouldBe(expectedFont);
+            rowText.FontSize.ShouldBe(13d);
+            items.ShouldAllBe(item => item.FontFamily == expectedFont && item.FontSize == 13d);
+            labels.ShouldAllBe(text => text.FontFamily == expectedFont && text.FontSize == 13d);
+
+            settings.Appearance.FontSize = 18m;
+            settings.ApplySettings();
+            Dispatcher.UIThread.RunJobs();
+            rowText.FontFamily.ShouldBe(expectedFont);
+            rowText.FontSize.ShouldBe(18d);
+            items.ShouldAllBe(item => item.FontFamily == expectedFont && item.FontSize == 18d);
+            labels.ShouldAllBe(text => text.FontFamily == expectedFont && text.FontSize == 18d);
+        }
+        finally
+        {
+            window.Close();
+            settings.Appearance.FontSize = originalFontSize;
+            settings.ApplySettings();
+        }
+    }
+
     [AvaloniaFact]
     public void Restore_selection_state_without_an_initialized_source_is_safe()
     {
@@ -94,6 +167,7 @@ public sealed class ResourceListViewSelectionTests
 
         var factory = Application.Current.GetRequiredTestService<IFactory>();
         var layout = factory.CreateLayout();
+        layout.ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents")!;
         using var window = Application.Current.CreateTestWindow(content: new DockControl { Layout = layout });

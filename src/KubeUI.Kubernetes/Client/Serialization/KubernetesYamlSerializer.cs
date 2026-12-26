@@ -37,50 +37,39 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
     public string Serialize(object value)
     {
         ArgumentNullException.ThrowIfNull(value);
-
-        var document = GetSerializableDocument(value, _jsonOptions);
-        return YamlSerializer.Serialize(document.Value, document.TypeInfo);
+        var json = JsonSerializer.SerializeToElement(value, _jsonOptions.GetTypeInfo(value.GetType()));
+        return YamlSerializer.Serialize(json, s_jsonElementTypeInfo, _lenientYamlOptions);
     }
 
     public string SerializeAll(IEnumerable<object> values)
     {
         ArgumentNullException.ThrowIfNull(values);
 
-        List<(object? Value, JsonTypeInfo TypeInfo)> documents = [];
+        List<JsonElement> documents = [];
         foreach (var value in values)
         {
-            if (value is null)
+            if (value is not null)
             {
-                continue;
+                documents.Add(JsonSerializer.SerializeToElement(value, _jsonOptions.GetTypeInfo(value.GetType())));
             }
-
-            documents.Add(GetSerializableDocument(value, _jsonOptions));
         }
 
-        return YamlSerializer.SerializeDocuments(documents);
-    }
-
-    public void Serialize(object value, TextWriter writer)
-    {
-        ArgumentNullException.ThrowIfNull(writer);
-        KubernetesYaml.Serialize(value, writer, _serializer.Value!);
+        return YamlSerializer.SerializeDocuments(documents, s_jsonElementTypeInfo);
     }
 
     public T Deserialize<T>(string yaml, bool strict = false)
     {
         ArgumentNullException.ThrowIfNull(yaml);
-
-        var typeInfo = GetJsonOptions(strict).GetTypeInfo<T>() ?? throw new JsonException($"Unable to get JsonTypeInfo for type '{typeof(T)}'.");
-
-        return YamlSerializer.Deserialize(yaml, typeInfo, GetYamlOptions(strict))!;
+        var json = YamlSerializer.Deserialize(yaml, s_jsonElementTypeInfo, GetYamlOptions(strict));
+        return (T)DeserializeJsonElement(json, typeof(T), strict)!;
     }
 
     public object? Deserialize(string yaml, Type type, bool strict = false)
     {
         ArgumentNullException.ThrowIfNull(yaml);
         ArgumentNullException.ThrowIfNull(type);
-
-        return YamlSerializer.Deserialize(yaml, GetJsonOptions(strict).GetTypeInfo(type), GetYamlOptions(strict));
+        var json = YamlSerializer.Deserialize(yaml, s_jsonElementTypeInfo, GetYamlOptions(strict));
+        return DeserializeJsonElement(json, type, strict);
     }
 
     public List<IKubernetesObject<V1ObjectMeta>> LoadAllFromString(string yaml, Func<string, Type> resolveType, bool strict = false)
@@ -88,8 +77,8 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
         ArgumentNullException.ThrowIfNull(yaml);
         ArgumentNullException.ThrowIfNull(resolveType);
 
-        var jsonOptions = GetJsonOptions(strict);
         List<IKubernetesObject<V1ObjectMeta>> resources = [];
+        var jsonOptions = GetJsonOptions(strict);
         foreach (var document in YamlSerializer.DeserializeDocuments(yaml, s_jsonElementTypeInfo, GetYamlOptions(strict)))
         {
             if (document.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
@@ -107,7 +96,6 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
             }
 
             var type = resolveType($"{apiVersion.GetString()}/{kind.GetString()}");
-            
             resources.Add(JsonSerializer.Deserialize(document, jsonOptions.GetTypeInfo(type)) as IKubernetesObject<V1ObjectMeta>
                 ?? throw new JsonException($"The resolved type '{type}' is not a Kubernetes resource."));
         }
@@ -134,9 +122,14 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
         return resources;
     }
 
-    private YamlSerializerOptions GetYamlOptions(bool strict) => strict ? _strictYamlOptions : _lenientYamlOptions;
+    private object? DeserializeJsonElement(JsonElement json, Type type, bool strict)
+    {
+        var typeInfo = GetJsonOptions(strict).GetTypeInfo(type)
+            ?? throw new JsonException($"Unable to get JsonTypeInfo for type '{type}'.");
+        return JsonSerializer.Deserialize(json, typeInfo);
+    }
 
-    private static (object? Value, JsonTypeInfo TypeInfo) GetSerializableDocument(object value, JsonSerializerOptions options) => (value, options.GetTypeInfo(value.GetType()));
+    private YamlSerializerOptions GetYamlOptions(bool strict) => strict ? _strictYamlOptions : _lenientYamlOptions;
 
     private JsonSerializerOptions GetJsonOptions(bool strict) => strict ? _strictJsonOptions : _jsonOptions;
 }

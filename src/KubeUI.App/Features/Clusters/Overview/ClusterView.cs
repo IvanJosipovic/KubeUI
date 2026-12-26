@@ -145,14 +145,7 @@ public sealed partial class ClusterView : KubeUIView<ClusterViewModel>
     {
         if (ViewModel != null)
         {
-            try
-            {
-                await ViewModel.RefreshData();
-            }
-            catch
-            {
-                // Swallow refresh exceptions to keep timer going.
-            }
+            await ViewModel.RefreshData();
         }
     }
 

@@ -359,7 +359,12 @@ public abstract partial class ResourceConfigBase<[DynamicallyAccessedMembers(Dyn
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Unable to evaluate cached list/watch permissions for {Kind}", Kind);
+            // Avoid allocating the logging arguments when debug logging is disabled.
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Unable to evaluate cached list/watch permissions for {Kind}", Kind);
+            }
+
             CanListAndWatch = false;
         }
 
@@ -470,7 +475,11 @@ public abstract partial class ResourceConfigBase<[DynamicallyAccessedMembers(Dyn
                 }
                 catch (JsonException ex)
                 {
-                    _logger.LogWarning(ex, $"JsonException occurred while deleting resource {item.Namespace()}/{item.Name()}");
+                    // Avoid evaluating the resource names and allocating log arguments when warning logging is disabled.
+                    if (_logger.IsEnabled(LogLevel.Warning))
+                    {
+                        _logger.LogWarning(ex, "JsonException occurred while deleting resource {Namespace}/{Name}", item.Namespace(), item.Name());
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -638,7 +647,11 @@ public abstract partial class ResourceConfigBase<[DynamicallyAccessedMembers(Dyn
                 }
                 catch (JsonException ex)
                 {
-                    _logger.LogWarning(ex, $"JsonException occurred while deleting resource {item.Namespace()}/{item.Name()}");
+                    // Avoid evaluating the resource names and allocating log arguments when warning logging is disabled.
+                    if (_logger.IsEnabled(LogLevel.Warning))
+                    {
+                        _logger.LogWarning(ex, "JsonException occurred while deleting resource {Namespace}/{Name}", item.Namespace(), item.Name());
+                    }
                 }
                 catch (Exception ex)
                 {

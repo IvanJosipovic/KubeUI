@@ -179,7 +179,10 @@ public sealed partial class AgentChatViewModel : ViewModelBase, IAsyncDisposable
         {
             try
             {
-                await promptTask.ConfigureAwait(false);
+                if (promptTask is not null)
+                {
+                    await promptTask.ConfigureAwait(false);
+                }
             }
             catch
             {

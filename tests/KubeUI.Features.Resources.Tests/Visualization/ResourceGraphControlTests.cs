@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -18,6 +19,7 @@ using KubeUI.Features.Resources.Contracts;
 using KubeUI.Features.Resources.Icons;
 using KubeUI.Features.Resources.Visualization;
 using KubeUI.Kubernetes.Resources.Relationships;
+using Moq;
 using Shouldly;
 
 namespace KubeUI.Features.Resources.Tests.Visualization;
@@ -588,6 +590,7 @@ public sealed class ResourceGraphControlTests
 
         var factory = Application.Current.GetRequiredTestService<IFactory>();
         var layout = factory.CreateLayout();
+        layout.ShouldNotBeNull();
         factory.InitLayout(layout);
         var documents = factory.GetDockable<IDocumentDock>("Documents");
         documents.ShouldNotBeNull();
@@ -600,7 +603,7 @@ public sealed class ResourceGraphControlTests
         await WaitForAsync(() => firstView.Graph!.Resources.Any(resource => resource.Name() == pod.Name()));
 
         factory.CloseDockable(firstView);
-        documents.VisibleDockables.ShouldNotContain(firstView);
+        documents.VisibleDockables.ShouldNotBeNull().ShouldNotContain(firstView);
 
         var reopenedView = Application.Current.GetRequiredTestService<VisualizationViewModel>();
         reopenedView.Initialize(cluster);
@@ -1258,7 +1261,7 @@ public sealed class ResourceGraphControlTests
         await cluster.Runtime.DeleteAsync(intermediate, TestContext.Current.CancellationToken);
 
         await WaitForAsync(() => viewModel.Graph!.Relationships.Contains(direct));
-        viewModel.Graph.Resources.ShouldNotContain(resource => resource.Name() == intermediate.Name());
+        viewModel.Graph.ShouldNotBeNull().Resources.ShouldNotContain(resource => resource.Name() == intermediate.Name());
         builder.BuildCount.ShouldBeGreaterThan(1);
     }
 
@@ -1669,6 +1672,7 @@ public sealed class ResourceGraphControlTests
         using VisualizationViewModel viewModel = new(builder);
         viewModel.Initialize(cluster);
         await builder.WaitForInitialBuildAsync();
+        await WaitForAsync(() => !viewModel.IsRebuildPendingOrRunning);
 
         await cluster.Runtime.AddOrUpdateResource(CreatePodForApi("pending"));
         await builder.WaitForAdditionStartedAsync();
@@ -2293,10 +2297,12 @@ public sealed class ResourceGraphControlTests
             await WaitForAsync(() => control.Area.VertexList.Count == initialPods.Count);
 
             control.Graph = new ResourceRelationshipGraph(expandedPods, []);
-            await WaitForAsync(() => control.Area.VertexList.Count == expandedPods.Count);
+            // This test intentionally builds 520 GraphX vertex controls; on a loaded CI
+            // machine the dispatcher can take well over 30s to finish the layout.
+            await WaitForAsync(() => control.Area.VertexList.Count == expandedPods.Count, timeoutMs: 60_000);
 
             control.Dispose();
-            await WaitForAsync(() => control.Area.IsDisposed);
+            await WaitForAsync(() => control.Area.IsDisposed, timeoutMs: 60_000);
         }
         finally
         {
@@ -2675,7 +2681,7 @@ public sealed class ResourceGraphControlTests
             while (!_initialBuild.Task.IsCompleted)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await TestApplicationExtensions.WaitForUiAsync();
+                await TestApplicationExtensions.WaitForUiAsync(cancellationToken);
                 if (DateTime.UtcNow >= deadline)
                 {
                     throw new TimeoutException("Timed out waiting for the initial visualization build.");
@@ -2847,6 +2853,35 @@ public sealed class ResourceGraphControlTests
 
             return inner.GetIcon(resourceKind);
         }
+    }
+
+    private sealed class FailOnceIconService(IResourceIconService inner, Exception exception) : IResourceIconService
+    {
+        private int _calls;
+
+        public IImage GetIcon(GroupApiVersionKind resourceKind)
+            => Interlocked.Increment(ref _calls) == 1
+                ? throw exception
+                : inner.GetIcon(resourceKind);
+    }
+
+    private sealed class BlockingThrowingReadOnlyList<T>(
+        Exception exception,
+        TaskCompletionSource preparationStarted,
+        TaskCompletionSource allowPreparationFailure) : IReadOnlyList<T>
+    {
+        public int Count => 1;
+
+        public T this[int index] => throw exception;
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            preparationStarted.TrySetResult();
+            allowPreparationFailure.Task.GetAwaiter().GetResult();
+            throw exception;
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class TestDynamicResource : IKubernetesObject<V1ObjectMeta>

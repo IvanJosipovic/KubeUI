@@ -1,6 +1,6 @@
 using Avalonia.Controls;
-using Avalonia.Markup.Declarative;
 using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Svg.Skia;
 

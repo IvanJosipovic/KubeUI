@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentAvalonia.UI.Controls;
 using FluentIcons.Common;
 using HanumanInstitute.MvvmDialogs;
@@ -129,7 +130,8 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
             {
                 try
                 {
-                    await Cluster.Runtime.Client.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
+                    // Client is live while this command is executable (CanExecute checks runtime permissions).
+                    await Cluster.Runtime.Client!.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
                 }
                 catch (Exception ex)
                 {
@@ -172,7 +174,8 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
             {
                 try
                 {
-                    await Cluster.Runtime.Client.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
+                    // Client is live while this command is executable (CanExecute checks runtime permissions).
+                    await Cluster.Runtime.Client!.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
                 }
                 catch (Exception ex)
                 {
@@ -215,7 +218,8 @@ public sealed partial class V1NodeConfig : ResourceConfig<V1Node>
             {
                 try
                 {
-                    await Cluster.Runtime.Client.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
+                    // Client is live while this command is executable (CanExecute checks runtime permissions).
+                    await Cluster.Runtime.Client!.CoreV1.PatchNodeAsync(new V1Patch(patch, V1Patch.PatchType.MergePatch), item.Name(), item.Namespace());
 
                     await Cluster.Runtime.SeedResource<V1Pod>(true);
                     var pods = Cluster.Runtime.GetResourceList<V1Pod>();

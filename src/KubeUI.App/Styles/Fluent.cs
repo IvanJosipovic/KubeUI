@@ -96,20 +96,19 @@ public sealed class Fluent : AvaloniaStyles
                 .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.AppFontFamilyResourceKey))
                 .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.AppFontSizeResourceKey)),
             new Style<CodeBlock>()
-                .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey)),
+                .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey))
+                .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.CodeFontSizeResourceKey)),
         };
 
         // Code inside markdown follows the same code font and user-configurable
         // console size as the YAML editor, console, and log views.
         styles.Add(CreateMarkdownCodeStyle(
             x => x.OfType<MarkdownRenderer>().Descendant().OfType<CodeInline>()));
-        styles.Add(CreateMarkdownCodeStyle(
-            x => x.OfType<MarkdownRenderer>().Descendant().OfType<CodeBlock>().Descendant().OfType<MarkdownTextBlock>()));
 
         return styles;
     }
 
-    private static Style CreateMarkdownCodeStyle(Func<Selector, Selector> selector)
+    private static Style CreateMarkdownCodeStyle(Func<Selector?, Selector> selector)
     {
         var style = new Style(selector);
         style.Setters.Add(new Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey)));
@@ -119,11 +118,15 @@ public sealed class Fluent : AvaloniaStyles
 
     private static AvaloniaStyles CreateTypographyResources()
     {
+        if (Application.Current is null)
+        {
+            throw new InvalidOperationException("Application is required to initialize typography.");
+        }
         var styles = new AvaloniaStyles
         {
             Resources = new ResourceDictionary
             {
-                [Typography.AppFontFamilyResourceKey] = new FontFamily(Typography.AppFontFamilyName),
+                [Typography.AppFontFamilyResourceKey] = new FontFamily(Typography.AppFontFamilySource),
                 [Typography.AppFontSizeResourceKey] = Typography.DefaultAppFontSize,
                 [Typography.CodeFontFamilyResourceKey] = new FontFamily(Typography.CodeFontFamilyName),
                 [Typography.CodeFontSizeResourceKey] = Typography.DefaultCodeFontSize,

@@ -72,14 +72,15 @@ public sealed class MRDiffDetectionViewModelTests
         using var yamlViewModel = new ResourceYamlViewModel(
             NullLogger<ResourceYamlViewModel>.Instance,
             yamlSerializer.Object,
-            yamlValidationService.Object);
+            yamlValidationService.Object,
+            Application.Current.GetRequiredTestService<IResourceAppearanceSettings>());
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(provider => provider.GetService(typeof(ResourceYamlViewModel)))
             .Returns(yamlViewModel);
         var factory = Application.Current.GetRequiredTestService<IFactory>();
         var mainViewModel = Application.Current.GetRequiredTestService<MainViewModel>();
         var previousLayout = mainViewModel.Layout;
-        var layout = factory.CreateLayout();
+        var layout = factory.CreateLayout() ?? throw new InvalidOperationException("Factory did not create a layout.");
         factory.InitLayout(layout);
         mainViewModel.Layout = layout;
         using var instrumentation = new Instrumentation();
@@ -176,7 +177,7 @@ public sealed class MRDiffDetectionViewModelTests
             yamlViewModel.Object.ApiVersion.ShouldBe("example.com/v1");
             yamlViewModel.Object.Kind.ShouldBe("Widget");
             factory.GetDockable<IToolDock>("BottomDock")!.VisibleDockables
-                .ShouldContain(yamlViewModel);
+                .ShouldNotBeNull().ShouldContain(yamlViewModel);
         }
         finally
         {

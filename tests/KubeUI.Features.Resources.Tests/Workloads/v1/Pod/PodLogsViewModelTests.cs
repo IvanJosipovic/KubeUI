@@ -2743,6 +2743,7 @@ public sealed class PodLogsViewModelTests
 
         exportService.SuggestedFileName.ShouldStartWith("kubeui-logs-2-resources-");
         exportService.SuggestedFileName.ShouldEndWith(".log");
+        exportService.Content.ShouldNotBeNull();
         exportService.Content.ShouldContain("# KubeUI multi-resource log export");
         exportService.Content.ShouldContain("# Resources: 2");
         exportService.Content.ShouldContain("# - Pod/default/first");
@@ -2788,6 +2789,26 @@ public sealed class PodLogsViewModelTests
         viewModel.ScopeItems.Count.ShouldBe(1);
         viewModel.ScopeItems[0].Resource.Name().ShouldBe("first");
         viewModel.Object!.Name().ShouldBe("first");
+    }
+
+    [AvaloniaFact]
+    public async Task Stale_scope_selection_should_not_index_an_empty_scope_list()
+    {
+        using var workspace = await Application.Current.CreateClusterAsync();
+        using var viewModel = CreateViewModel(workspace.Runtime, new RecordingPodLogStreamClient());
+        viewModel.SetScope(CreatePod("current", "default", "current-uid", containers: ["app"]), V1Pod.KubeKind);
+        var staleSelection = new PodLogScopeSelectionItem(
+            CreatePod("stale", "default", "stale-uid", containers: ["app"]),
+            V1Pod.KubeKind,
+            "stale");
+
+        viewModel.SelectedScopeItems.Clear();
+        Should.NotThrow(() => viewModel.SelectedScopeItems.Add(staleSelection));
+        Dispatcher.UIThread.RunJobs();
+
+        viewModel.ScopeItems.ShouldBeEmpty();
+        viewModel.SelectedScopeItems.ShouldBeEmpty();
+        viewModel.Object.ShouldBeNull();
     }
 
     [AvaloniaFact]
@@ -4788,6 +4809,8 @@ public sealed class PodLogsViewModelTests
         {
         }
 
+        // This fake stream always completes reads synchronously (a cached result or a fault),
+        // so blocking the synchronous Stream.Read path via a Task is safe here.
         public override int Read(byte[] destination, int offset, int count)
             => ReadAsync(destination.AsMemory(offset, count)).GetAwaiter().GetResult();
 

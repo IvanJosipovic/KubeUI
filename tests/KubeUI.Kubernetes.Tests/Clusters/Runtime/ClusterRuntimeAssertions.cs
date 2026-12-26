@@ -821,7 +821,7 @@ public abstract class ClusterRuntimeAssertions : IDisposable
             try
             {
                 await client.ListNamespacedAsync<GenericKubernetesObject>(
-                    "default").WaitAsync(cancellationToken);
+                    "default", cancel: cancellationToken);
                 return;
             }
             catch (HttpOperationException exception) when (

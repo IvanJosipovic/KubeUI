@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -29,8 +31,6 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Velopack;
-
-[assembly: GenerateMarkupExtensionsForAvalonia(false)]
 
 namespace KubeUI.Desktop;
 
@@ -179,20 +179,22 @@ internal static class Program
         builder.Logging.SetMinimumLevel(LogLevel.Debug);
 
         var settings = settingsOverride ?? SettingsPersistenceLoader.Load();
-        var features = settings.Settings.PreviewFeatures ?? new FeatureSettings();
+        var appSettings = settings.Settings ?? new Settings();
+        settings.Settings = appSettings;
+        var features = appSettings.PreviewFeatures ?? new FeatureSettings();
 
         builder.Services.AddKubeUIAppServices(features);
 
-        if (mcpEnabledOverride ?? settings.Settings.McpServerEnabled)
+        if (mcpEnabledOverride ?? appSettings.McpServerEnabled)
             builder.Services.AddKubeUIMcpServer<McpTools>(
-                mcpPortOverride ?? settings.Settings.McpServerPort,
+                mcpPortOverride ?? appSettings.McpServerPort,
                 McpToolJsonSerializationContext.CreateSerializerOptions(),
                 static (services, port) => new McpServerHostedService(services, port));
 
-        if (includeOptionalServices && settings.Settings.TelemetryEnabled)
+        if (includeOptionalServices && appSettings.TelemetryEnabled)
             builder.Services.AddTelemetry();
 
-        if (includeOptionalServices && settings.Settings.LoggingEnabled)
+        if (includeOptionalServices && appSettings.LoggingEnabled)
             builder.Services.AddFileLogging();
 
         configureServices?.Invoke(builder.Services);
@@ -334,6 +336,21 @@ internal static class Program
         if (!OperatingSystem.IsMacOS())
             return;
 
+        var path = BuildMacOsPath(Environment.GetEnvironmentVariable("PATH"));
+        Environment.SetEnvironmentVariable("PATH", path);
+
+        try
+        {
+            NativeEnvironment.SetVariable("PATH", path);
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine($"Unable to set the native PATH: {exception.Message}");
+        }
+    }
+
+    internal static string BuildMacOsPath(string? existingPath)
+    {
         var macOsDefaultPaths = new[]
         {
             "/opt/homebrew/bin",
@@ -345,19 +362,31 @@ internal static class Program
             "/sbin"
         };
 
-        var existingPath = Environment.GetEnvironmentVariable("PATH");
-
         var paths = existingPath?
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList()
             ?? [];
 
-        foreach (var path in macOsDefaultPaths)
+        foreach (var macOsPath in macOsDefaultPaths)
         {
-            if (!paths.Contains(path, StringComparer.Ordinal))
-                paths.Add(path);
+            if (!paths.Contains(macOsPath, StringComparer.Ordinal))
+                paths.Add(macOsPath);
         }
 
-        Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, paths));
+        return string.Join(Path.PathSeparator, paths);
+    }
+
+    private static class NativeEnvironment
+    {
+        [DllImport("libc", EntryPoint = "setenv")]
+        private static extern int SetEnv(byte[] name, byte[] value, int overwrite);
+
+        internal static void SetVariable(string name, string value)
+        {
+            var nameBytes = Encoding.UTF8.GetBytes(name + "\0");
+            var valueBytes = Encoding.UTF8.GetBytes(value + "\0");
+            if (SetEnv(nameBytes, valueBytes, overwrite: 1) != 0)
+                throw new InvalidOperationException($"Failed to set native environment variable '{name}'.");
+        }
     }
 }

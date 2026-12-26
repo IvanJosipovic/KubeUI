@@ -1364,7 +1364,9 @@ internal static class KubeUIWalkthroughRecorder
                 WalkthroughActionKind.Click => (editor, null),
                 WalkthroughActionKind.SetText => (editor, async () =>
                 {
-                    view.ViewModel.YamlDocument.Text = action.Value!;
+                    var viewModel = view.ViewModel
+                        ?? throw new InvalidOperationException("The YAML view has no view model.");
+                    viewModel.YamlDocument.Text = action.Value!;
                     editor.CaretOffset = editor.Document!.TextLength;
                     editor.TextArea.Focus();
                     await WaitForUiAsync();
@@ -1508,25 +1510,32 @@ internal static class KubeUIWalkthroughRecorder
             case "logs-controller":
                 var logsView = await WaitForControlAsync<PodLogsView>(
                     root,
-                    view => view.IsVisible && view.ViewModel.CanJumpToController);
-                var logsViewModel = logsView.ViewModel;
+                    view => view.IsVisible && view.ViewModel?.CanJumpToController == true);
+                var logsViewModel = logsView.ViewModel
+                    ?? throw new InvalidOperationException("The pod logs view has no view model.");
                 return (
                     FindCommandButton(root, logsViewModel.JumpToControlledByLogsCommand),
                     () => WaitForConditionAsync(() => logsViewModel.Object?.Kind == action.Value));
             case "yaml-edit-mode":
                 var editView = GetYamlView(root);
-                return (FindCommandButton(editView, editView.ViewModel.SetEditModeCommand),
-                    () => WaitForConditionAsync(() => editView.ViewModel.EditMode));
+                var editViewModel = editView.ViewModel
+                    ?? throw new InvalidOperationException("The YAML view has no view model.");
+                return (FindCommandButton(editView, editViewModel.SetEditModeCommand),
+                    () => WaitForConditionAsync(() => editViewModel.EditMode));
             case "yaml-dry-run":
                 var dryRunView = GetYamlView(root);
-                return (FindCommandButton(dryRunView, dryRunView.ViewModel.DryRunCommand),
+                var dryRunViewModel = dryRunView.ViewModel
+                    ?? throw new InvalidOperationException("The YAML view has no view model.");
+                return (FindCommandButton(dryRunView, dryRunViewModel.DryRunCommand),
                     () => WaitForConditionAsync(() =>
-                        dryRunView.ViewModel.HasActionFailureResult || dryRunView.ViewModel.HasActionSuccessResult));
+                        dryRunViewModel.HasActionFailureResult || dryRunViewModel.HasActionSuccessResult));
             case "yaml-save":
                 var saveView = GetYamlView(root);
-                return (FindCommandButton(saveView, saveView.ViewModel.SaveCommand), async () =>
+                var yamlSaveViewModel = saveView.ViewModel
+                    ?? throw new InvalidOperationException("The YAML view has no view model.");
+                return (FindCommandButton(saveView, yamlSaveViewModel.SaveCommand), async () =>
                 {
-                    await WaitForConditionAsync(() => saveView.ViewModel.HasActionSuccessResult);
+                    await WaitForConditionAsync(() => yamlSaveViewModel.HasActionSuccessResult);
                 }
                 );
             default:

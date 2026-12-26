@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Controls.Selection;
 using DynamicData;
 using DynamicData.Binding;

@@ -51,9 +51,7 @@
             "command": "dotnet",
             "args": [
                 "build",
-                "src/KubeUI.Desktop/KubeUI.Desktop.csproj",
-                "--tl:off",
-                "-clp:ErrorsOnly"
+                "src/KubeUI.Desktop/KubeUI.Desktop.csproj"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"

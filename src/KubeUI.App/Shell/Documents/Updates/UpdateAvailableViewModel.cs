@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using FluentAvalonia.UI.Controls;
 using HanumanInstitute.MvvmDialogs;
@@ -106,7 +107,8 @@ public sealed partial class UpdateAvailableViewModel : ViewModelBase
     private async Task OpenReleaseNoteLinkAsync(LinkClickedEventArgs args)
     {
         var uri = args.HRef;
-        if (uri.IsAbsoluteUri
+        if (uri is not null
+            && uri.IsAbsoluteUri
             && (uri.Scheme == Uri.UriSchemeHttp
                 || uri.Scheme == Uri.UriSchemeHttps
                 || uri.Scheme == Uri.UriSchemeMailto))
