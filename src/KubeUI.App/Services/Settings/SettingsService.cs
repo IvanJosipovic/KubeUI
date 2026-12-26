@@ -1,6 +1,5 @@
 using KubeUI.App.Options;
 using KubeUI.App.Styles;
-using KubeUI.Features.AI.Mcp;
 using KubeUI.Features.Clusters.Settings;
 using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Features.Resources.Settings;
@@ -12,7 +11,6 @@ namespace KubeUI.App.Services.Settings;
 
 public class SettingsService : ObservableObject, ISettingsService, IClusterSettingsStore, IClusterPreferenceStore, IResourceAppearanceSettings
 {
-    private readonly ILogger<SettingsService> _logger;
     private readonly ISettingsPersistence _persistence;
     private AppSettings? _settings;
     private AppSettings? _hookedSettings;
@@ -28,7 +26,7 @@ public class SettingsService : ObservableObject, ISettingsService, IClusterSetti
                 return _settings;
             }
 
-            _settings = _persistence.Load().Settings ?? new AppSettings();
+            _settings = _persistence.Load().Settings;
             HookSettings(_settings);
             return _settings;
         }
@@ -50,14 +48,12 @@ public class SettingsService : ObservableObject, ISettingsService, IClusterSetti
                 return _appearance;
             }
 
-            _appearance = _persistence.Load().Appearance ?? new AppAppearanceSettings();
-            NormalizeAppearance(_appearance);
+            _appearance = _persistence.Load().Appearance;
             HookAppearance(_appearance);
             return _appearance;
         }
         set
         {
-            NormalizeAppearance(value);
             if (_appearance is not null)
             {
                 _appearance.PropertyChanged -= Appearance_PropertyChanged;
@@ -72,7 +68,7 @@ public class SettingsService : ObservableObject, ISettingsService, IClusterSetti
 
     public SettingsService(ILogger<SettingsService> logger, ISettingsPersistence persistence)
     {
-        _logger = logger;
+        _ = logger;
         _persistence = persistence;
     }
 
@@ -175,9 +171,6 @@ public class SettingsService : ObservableObject, ISettingsService, IClusterSetti
 
     private void HookSettings(AppSettings settings)
     {
-        settings.PreviewFeatures ??= new();
-        ValidateMcpGrants(settings);
-
         if (_hookedSettings is not null)
         {
             _hookedSettings.PropertyChanged -= Settings_PropertyChanged;
@@ -185,76 +178,11 @@ public class SettingsService : ObservableObject, ISettingsService, IClusterSetti
 
         _hookedSettings = settings;
         settings.PropertyChanged += Settings_PropertyChanged;
+        if (settings.PreviewFeatures is null)
+        {
+            settings.PreviewFeatures = new();
+        }
         HookFeatures(settings.PreviewFeatures);
-    }
-
-    private void ValidateMcpGrants(AppSettings settings)
-    {
-        if (settings.McpExternalClientGrants is null)
-        {
-            _logger.LogWarning("Replacing a null persisted MCP grant collection with an empty collection.");
-            settings.McpExternalClientGrants = [];
-        }
-        else
-        {
-            var invalidGrants = settings.McpExternalClientGrants
-                .Select((grant, index) => (grant, index))
-                .Where(entry => !IsValidGrant(entry.grant))
-                .Select(entry => entry.index)
-                .ToArray();
-
-            foreach (var index in invalidGrants.Reverse())
-            {
-                settings.McpExternalClientGrants.RemoveAt(index);
-            }
-
-            if (invalidGrants.Length > 0)
-            {
-                _logger.LogWarning("Discarded {GrantCount} invalid persisted MCP client grant(s).", invalidGrants.Length);
-            }
-        }
-    }
-
-    private static bool IsValidGrant(McpExternalClientGrant? grant)
-    {
-        if (grant is null
-            || string.IsNullOrWhiteSpace(grant.Id)
-            || string.IsNullOrWhiteSpace(grant.Name)
-            || string.IsNullOrWhiteSpace(grant.TokenVerifier)
-            || grant.TokenVerifier.Length != 64
-            || grant.AllowedClusters is null
-            || grant.AllowedClusters.Any(string.IsNullOrWhiteSpace))
-        {
-            return false;
-        }
-
-        try
-        {
-            return Convert.FromHexString(grant.TokenVerifier).Length == 32;
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-    }
-
-    private void NormalizeAppearance(AppAppearanceSettings appearance)
-    {
-        var fontSize = Math.Clamp(
-            appearance.FontSize,
-            AppAppearanceSettings.MinimumFontSize,
-            AppAppearanceSettings.MaximumFontSize);
-        var consoleFontSize = Math.Clamp(
-            appearance.ConsoleFontSize,
-            AppAppearanceSettings.MinimumFontSize,
-            AppAppearanceSettings.MaximumFontSize);
-
-        if (appearance.FontSize != fontSize || appearance.ConsoleFontSize != consoleFontSize)
-        {
-            _logger.LogWarning("Clamping persisted appearance font sizes to the supported range.");
-            appearance.FontSize = fontSize;
-            appearance.ConsoleFontSize = consoleFontSize;
-        }
     }
 
     private void HookFeatures(FeatureSettings? features)

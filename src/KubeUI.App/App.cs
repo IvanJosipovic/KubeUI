@@ -147,14 +147,13 @@ public partial class App : Application, IServiceProviderHost
 
         if (isTerminating)
         {
-            GracefulShutdown(flushTelemetry: false);
+            GracefulShutdown();
         }
     }
 
-    internal void GracefulShutdown(bool flushTelemetry = true)
+    internal void GracefulShutdown()
     {
         _shutdownCoordinator.RequestShutdown(() =>
-            _applicationEventSource.KubernetesExecStdError -= KubernetesClientConfiguration_ExecStdError,
-            flushTelemetry);
+            _applicationEventSource.KubernetesExecStdError -= KubernetesClientConfiguration_ExecStdError);
     }
 }

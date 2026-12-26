@@ -3,7 +3,6 @@ using KubeUI.App.Services.Settings;
 using KubeUI.Desktop;
 using KubeUI.Features.AI.Mcp;
 using KubeUI.Kubernetes.Serialization;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

@@ -667,7 +667,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             informer.StartWatching();
 
             // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
-            TrackResourceInformerTask(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
+            _resourceInformerTasks.Add(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
         }
         else
         {
@@ -697,7 +697,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
                     informer.StartWatching();
 
                     // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
-                    TrackResourceInformerTask(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
+                    _resourceInformerTasks.Add(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
                 }
             }
         }
@@ -888,7 +888,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public async Task DeleteResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
         var kind = item.GetResourceKind(ModelCatalog);
-        using var client = (Client ?? throw new InvalidOperationException("The cluster is not connected.")).GetGenericClient(kind);
+        using var client = Client!.GetGenericClient(kind);
 
         if (string.IsNullOrEmpty(item.Namespace()))
         {
@@ -945,7 +945,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public async Task AddOrUpdateResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
         var kind = item.GetResourceKind(ModelCatalog);
-        using var client = (Client ?? throw new InvalidOperationException("The cluster is not connected.")).GetGenericClient(kind);
+        using var client = Client!.GetGenericClient(kind);
         var isNamespaced = IsResourceNamespaced(kind);
 
         if (isNamespaced && string.IsNullOrEmpty(item.Namespace()))
@@ -1257,12 +1257,6 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         }
         catch (OperationCanceledException) when (cancellationTokenSource?.IsCancellationRequested == true)
         {
-        }
-        catch (Exception ex)
-        {
-            // A faulted informer or a shutdown timeout must not escape into the disconnect
-            // command or application teardown. The transport is still released below.
-            _logger.LogError(ex, "Error waiting for informers to stop on {Name}", Name);
         }
         finally
         {

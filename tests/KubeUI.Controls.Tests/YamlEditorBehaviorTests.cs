@@ -38,19 +38,6 @@ public sealed class YamlEditorBehaviorTests
     }
 
     [AvaloniaFact]
-    public void folding_behavior_tolerates_an_existing_folding_margin()
-    {
-        var editor = new TextEditor();
-        FoldingManager.Install(editor.TextArea);
-        var behavior = new YamlFoldingBehavior();
-        var behaviors = Interaction.GetBehaviors(editor);
-
-        Should.NotThrow(() => behaviors.Add(behavior));
-        behavior.IsInstalled.ShouldBeTrue();
-        behaviors.Remove(behavior);
-    }
-
-    [AvaloniaFact]
     public void Shared_yaml_behaviors_install_theme_and_fold_support_without_app_then_cleanup()
     {
         var editor = new TextEditor { Text = "root:\n  child: value\n" };

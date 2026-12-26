@@ -3,7 +3,6 @@ using Avalonia.Threading;
 using k8s;
 using k8s.Models;
 using KubernetesClient.Informer.Client;
-using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Features.Resources.Visualization;
 using KubeUI.Kubernetes.Resources.Relationships;
 using Moq;

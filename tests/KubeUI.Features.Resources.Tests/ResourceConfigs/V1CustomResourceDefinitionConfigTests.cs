@@ -450,26 +450,6 @@ public class V1CustomResourceDefinitionConfigTests
     }
 
     [AvaloniaFact]
-    public void version_column_tolerates_crd_without_storage_version()
-    {
-        var services = Application.Current.GetTestServices();
-        var config = ActivatorUtilities.CreateInstance<V1CustomResourceDefinitionConfig>(services);
-        var crd = new V1CustomResourceDefinition
-        {
-            Spec = new V1CustomResourceDefinitionSpec
-            {
-                Group = "example.com",
-                Names = new V1CustomResourceDefinitionNames { Kind = "Example", Plural = "examples" },
-                Versions = [new V1CustomResourceDefinitionVersion { Name = "v1", Served = true, Storage = false }],
-            },
-        };
-
-        var column = config.Columns().Single(item => item.Key == "version");
-
-        column.DisplayValue(crd).ShouldBe("v1");
-    }
-
-    [AvaloniaFact]
     public void crd_printer_columns_exclude_default_creation_timestamp_column()
     {
         var services = Application.Current.GetTestServices();

@@ -1,7 +1,6 @@
 #if DEBUG
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Avalonia.Threading;
@@ -58,25 +57,11 @@ public static class LinguaHotReload
 
         if (Dispatcher.UIThread.CheckAccess())
         {
-            SafeRefresh(refresh);
+            refresh();
         }
         else
         {
-            Dispatcher.UIThread.Post(() => SafeRefresh(refresh));
-        }
-    }
-
-    private static void SafeRefresh(Action refresh)
-    {
-        try
-        {
-            refresh();
-        }
-        catch (InvalidOperationException exception)
-        {
-            // A changed key set needs regenerated properties. Report the restart requirement
-            // without throwing into the dispatcher and leaving the UI in a failed state.
-            Debug.WriteLine($"Lingua hot reload skipped: {exception.Message}");
+            Dispatcher.UIThread.Post(refresh);
         }
     }
 

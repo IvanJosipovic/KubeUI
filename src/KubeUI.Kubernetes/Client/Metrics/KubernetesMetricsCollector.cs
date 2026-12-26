@@ -297,19 +297,14 @@ internal sealed class KubernetesMetricsCollector(
                     return;
                 }
 
-                // A metrics endpoint can answer 200 without an items array. Normalize at the
-                // UI-thread boundary so a malformed response cannot fault the whole batch.
-                var nodeMetricItems = nodeList?.Items ?? [];
-                var podMetricItems = podList?.Items ?? [];
-
                 PruneExpired(nodeMetrics, static metric => metric.Timestamp);
                 PruneExpired(podMetrics, static metric => metric.Timestamp);
-                AppendRecent(nodeMetrics, nodeMetricItems.OfType<NodeMetrics>(), static metric => metric.Name() ?? string.Empty, static metric => metric.Timestamp);
-                AppendRecent(podMetrics, podMetricItems.OfType<PodMetrics>(), static metric => string.Concat(metric.Namespace(), "/", metric.Name()), static metric => metric.Timestamp);
+                AppendRecent(nodeMetrics, nodeList.Items.OfType<NodeMetrics>(), static metric => metric.Name() ?? string.Empty, static metric => metric.Timestamp);
+                AppendRecent(podMetrics, podList.Items.OfType<PodMetrics>(), static metric => string.Concat(metric.Namespace(), "/", metric.Name()), static metric => metric.Timestamp);
                 RebuildSnapshotIndexes();
                 lock (_snapshotLock)
                 {
-                    _currentPodMetrics = CreateCurrentPodMetricsSnapshot(podMetricItems.OfType<PodMetrics>());
+                    _currentPodMetrics = CreateCurrentPodMetricsSnapshot(podList.Items.OfType<PodMetrics>());
                 }
             });
         }

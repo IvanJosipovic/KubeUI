@@ -1,4 +1,3 @@
-using KubeUI.App.Options;
 using Shouldly;
 
 namespace KubeUI.App.Tests.App.Services;
@@ -58,25 +57,6 @@ public sealed class SettingsPersistenceLoaderTests
 
         savedSettings.GetProperty("PreviewFeatures").GetProperty("Hubble").GetBoolean().ShouldBeTrue();
         savedSettings.TryGetProperty("Features", out _).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void save_omits_null_settings_properties()
-    {
-        var settings = new SettingsPersistenceData
-        {
-            Settings = new Settings { SelectedAgentId = null },
-        };
-
-        var json = System.Text.Json.JsonSerializer.Serialize(
-            settings,
-            SettingsPersistenceSourceGenerationContext.Default.SettingsPersistenceData);
-        using var document = System.Text.Json.JsonDocument.Parse(json);
-
-        document.RootElement
-            .GetProperty("Settings")
-            .TryGetProperty("SelectedAgentId", out _)
-            .ShouldBeFalse();
     }
 
     [Fact]

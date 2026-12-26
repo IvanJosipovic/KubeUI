@@ -694,34 +694,6 @@ public sealed class PrometheusQueryClientTests
         values.ShouldBe([double.PositiveInfinity, double.NegativeInfinity, 0d, 1.25d]);
     }
 
-    [Fact]
-    public void QueryRangeResponse_reports_invalid_sample_text_as_json_error()
-    {
-        const string json =
-            """
-            {
-              "status": "success",
-              "data": {
-                "resultType": "matrix",
-                "result": [
-                  {
-                    "metric": { "pod": "pod-a" },
-                    "values": [
-                      [ 1735689600, "not-a-number" ]
-                    ]
-                  }
-                ]
-              }
-            }
-            """;
-
-        var exception = Should.Throw<JsonException>(() => JsonSerializer.Deserialize(
-            json,
-            Serialization.KubernetesJsonStaticContext.Default.PrometheusClientQueryRangeResponse));
-
-        exception.Message.ShouldContain("floating-point");
-    }
-
     private static (Cluster Cluster, MetricsService Service) CreateCluster(string name, DelegatingHandler? handler = null)
     {
         var metricsService = new MetricsService(

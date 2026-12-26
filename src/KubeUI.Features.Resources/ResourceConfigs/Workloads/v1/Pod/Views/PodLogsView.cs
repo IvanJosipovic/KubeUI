@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
-using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Xaml.Interactions.Core;
 using Avalonia.Xaml.Interactivity;
 using AvaloniaEdit;
@@ -169,8 +168,6 @@ public sealed partial class PodLogsView : KubeUIView<PodLogsViewModel>
         var editor = new TextEditor()
             .Row(1)
             .Document(vm, x => x.Logs)
-            .FontFamily(new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey))
-            .FontSize(new DynamicResourceExtension(Typography.CodeFontSizeResourceKey))
             .FontWeight(FontWeight.Normal)
             .HorizontalScrollBarVisibility(ScrollBarVisibility.Auto)
             .IsReadOnly(true)

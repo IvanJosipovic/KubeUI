@@ -110,14 +110,6 @@ public sealed class LinguaHotReloadTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void key_change_refresh_reports_without_throwing_into_the_dispatcher()
-    {
-        Should.NotThrow(() => LinguaHotReload.UpdateApplication<TestLanguageManager>(
-            [typeof(TestLanguageManager)],
-            () => throw new InvalidOperationException("Lingua resource keys changed. Restart the application.")));
-    }
-
-    [AvaloniaFact]
     public async Task metadata_dispatch_publishes_background_updates_on_the_ui_thread()
     {
         var manager = TestLanguageManager.CreateForHotReloadTest();

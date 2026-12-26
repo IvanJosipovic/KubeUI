@@ -11,12 +11,14 @@ using FluentAvalonia.UI.Controls.Primitives;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using k8s.Models;
+using KubeUI.Controls.DependencyInjection;
 using KubeUI.Controls.Editors.Behaviors;
 using KubeUI.Controls.Layout;
 using KubeUI.Controls.Presentation;
 using KubeUI.Controls.Styles;
 using KubeUI.Features.Clusters.Presentation;
 using KubeUI.Features.Resources.Infrastructure;
+using KubeUI.Features.Resources.Settings;
 using KubeUI.Features.Resources.Yaml.Behaviors;
 using SharedConverters = KubeUI.Controls.Converters.Converters;
 
@@ -139,7 +141,8 @@ public sealed partial class ResourceYamlView : KubeUIView<ResourceYamlViewModel>
         behaviors.Add(new YamlHoverToolTipBehavior(hoverPopup));
         behaviors.Add(new YamlEditorScrollBehavior());
 
-        foreach (var keyBinding in CodeFontSizeKeyBindings.Create(vm.SettingsService))
+        foreach (var keyBinding in CodeFontSizeKeyBindings.Create(
+            ((IServiceProviderHost)Application.Current!).Services.GetRequiredService<IResourceAppearanceSettings>()))
         {
             editor.KeyBindings.Add(keyBinding);
         }

@@ -11,7 +11,6 @@ using KubeUI.App.Infrastructure.Platform;
 using KubeUI.App.Shell.Main;
 using KubeUI.Features.Crossplane.MRDiffDetection;
 using KubeUI.Features.Resources;
-using KubeUI.Features.Resources.Settings;
 using KubeUI.Kubernetes;
 using KubeUI.Kubernetes.Serialization;
 using KubeUI.Testing.Utilities;

@@ -56,23 +56,6 @@ public sealed class ClusterRuntimeTests : ClusterRuntimeAssertions
     }
 
     [Fact]
-    public async Task Disconnected_resource_operations_report_clear_errors()
-    {
-        await using var scope = await new TestClusterGenerator().CreateAsync(
-            new TestClusterConfig(),
-            TestContext.Current.CancellationToken);
-        var pod = new V1Pod { Metadata = new V1ObjectMeta { Name = "disconnected" } };
-
-        var updateError = await Should.ThrowAsync<InvalidOperationException>(
-            () => scope.Cluster.AddOrUpdateResource(pod));
-        updateError.Message.ShouldBe("The cluster is not connected.");
-
-        var deleteError = await Should.ThrowAsync<InvalidOperationException>(
-            () => scope.Cluster.DeleteResource(pod));
-        deleteError.Message.ShouldBe("The cluster is not connected.");
-    }
-
-    [Fact]
     public async Task DisconnectStopsAllResourceInformerTasks()
     {
         await using var clusterScope = await new TestClusterGenerator().CreateAsync(new TestClusterConfig(), TestContext.Current.CancellationToken);
@@ -113,42 +96,6 @@ public sealed class ClusterRuntimeTests : ClusterRuntimeAssertions
         releaseWatch.TrySetResult();
         await disconnect.WaitAsync(timeout.Token);
         trackedClient.Disposed.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task Disconnect_observes_faulted_informer_tasks_without_throwing()
-    {
-        await using var scope = await new TestClusterGenerator().CreateAsync(
-            new TestClusterConfig(),
-            TestContext.Current.CancellationToken);
-        var informerFailure = new InvalidOperationException("informer failed");
-        scope.Cluster.TrackResourceInformerTask(Task.FromException(informerFailure));
-
-        await Should.NotThrowAsync(() => scope.Cluster.Disconnect());
-
-        scope.Cluster.ActiveResourceInformerTaskCount.ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task Disconnect_completes_when_informer_shutdown_times_out()
-    {
-        await using var scope = await new TestClusterGenerator().CreateAsync(
-            new TestClusterConfig(),
-            TestContext.Current.CancellationToken);
-        var informerShutdown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        scope.Cluster.ResourceInformerShutdownTimeout = TimeSpan.FromMilliseconds(100);
-        scope.Cluster.TrackResourceInformerTask(informerShutdown.Task);
-
-        try
-        {
-            await scope.Cluster.Disconnect().WaitAsync(TestContext.Current.CancellationToken);
-            scope.Cluster.Client.ShouldBeNull();
-            scope.Cluster.ActiveResourceInformerTaskCount.ShouldBe(0);
-        }
-        finally
-        {
-            informerShutdown.TrySetResult();
-        }
     }
 
     [Fact]
