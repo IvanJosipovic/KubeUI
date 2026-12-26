@@ -46,7 +46,7 @@ internal static class MetricsHistoryBuckets
 
         foreach (var point in points)
         {
-            if (!double.IsFinite(point.Value) || point.Timestamp < start || point.Timestamp >= windowEnd)
+            if (point.Timestamp < start || point.Timestamp >= windowEnd)
             {
                 continue;
             }

@@ -5,6 +5,7 @@ using Avalonia.Xaml.Interactivity;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Search;
+using KubeUI.Controls.Platform;
 using KubeUI.Features.Resources.Infrastructure;
 using TextMateSharp.Grammars;
 using static AvaloniaEdit.TextMate.TextMate;
@@ -349,7 +350,7 @@ public sealed partial class PodLogsEditorBehavior : Behavior<TextEditor>, IDecla
             .Padding(4)
             .Focusable(false)
             .ToolTip_Tip(ResourcesLanguageManager.Instance.PodLogsView_Filter.ToBinding())
-            .Content(new FluentIcon().Icon(FluentIcons.Common.Icon.Filter));
+            .Content(new FluentIcons.Avalonia.FluentIcon().Icon(FluentIcons.Common.Icon.Filter));
         _filterToggle.PropertyChanged += FilterToggleOnPropertyChanged;
         rightContent.Children.Add(_filterToggle);
     }

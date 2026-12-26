@@ -17,9 +17,6 @@ public sealed class AgentChatView : KubeUIView<AgentChatViewModel>
     {
         ArgumentNullException.ThrowIfNull(vm);
 
-        // Reload creates a new ScrollViewer; release the old control before it is replaced.
-        UnsubscribeConversationScrollViewer();
-
         var promptEditor = new TextBox()
             .Name("PromptEditor")
             .PlaceholderText(AiLanguageManager.Instance.AgentChatView_PromptPlaceholder.ToBinding())

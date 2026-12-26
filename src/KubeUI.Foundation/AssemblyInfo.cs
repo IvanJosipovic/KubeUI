@@ -1,3 +1,4 @@
-using SVCSystems.Avalonia.CSharpUI;
+using Avalonia.Markup.Declarative;
 
-[assembly: GeneratePublicMarkupExtensions]
+[assembly: GenerateMarkupExtensionsForAvalonia(true)]
+[assembly: GenerateMarkupExtensionsForAssembly(typeof(Avalonia.Input.IInputElement), true)]

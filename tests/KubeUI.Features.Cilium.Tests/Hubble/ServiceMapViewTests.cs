@@ -13,6 +13,7 @@ using FluentIcons.Avalonia;
 using KubernetesClient.Informer.Client;
 using KubeUI.App.Tests.Infra;
 using KubeUI.Features.Cilium.Hubble;
+using KubeUI.Features.Cilium.Hubble;
 using KubeUI.Features.Cilium.Hubble.Controls;
 using KubeUI.Features.Resources.Contracts;
 using KubeUI.Features.Resources.Icons;
@@ -164,11 +165,11 @@ public sealed class ServiceMapViewTests
             .ToArray();
         labels.ShouldContain("Deployment");
         labels.ShouldContain("frontend");
-        labels.ShouldContain(static label => label != null && label!.Contains("In 3", StringComparison.Ordinal));
-        labels.ShouldContain(static label => label != null && label!.Contains("Out 2", StringComparison.Ordinal));
+        labels.ShouldContain(static label => label.Contains("In 3", StringComparison.Ordinal));
+        labels.ShouldContain(static label => label.Contains("Out 2", StringComparison.Ordinal));
         labels.ShouldContain("→ 443 • TCP");
         labels.ShouldContain("→ 53 • UDP");
-        labels.Count(static label => label != null && label!.StartsWith("→ ", StringComparison.Ordinal)).ShouldBe(2);
+        labels.Count(static label => label?.StartsWith("→ ", StringComparison.Ordinal) == true).ShouldBe(2);
         iconService.RequestedKinds.ShouldContain(new GroupApiVersionKind("apps", "v1", "Deployment", string.Empty));
         var externalNode = graphControl.Area.VertexList.Single(pair => pair.Key.Id == "world/dns").Value;
         externalNode.GetVisualDescendants().OfType<Image>().ShouldBeEmpty();
@@ -231,8 +232,7 @@ public sealed class ServiceMapViewTests
     {
         var services = Application.Current.GetTestServices();
         var factory = services.GetRequiredService<IFactory>();
-        var layout = factory.CreateLayout() ?? throw new InvalidOperationException("Factory did not create a layout.");
-        factory.InitLayout(layout);
+        factory.InitLayout(factory.CreateLayout());
         var rightDock = factory.GetDockable<IToolDock>("RightDock")!;
         await using var viewModel = services.GetRequiredService<ServiceMapViewModel>();
 
@@ -333,8 +333,7 @@ public sealed class ServiceMapViewTests
         properties[CiliumLanguageManager.Instance.ServiceMapNodePropertiesView_EgressFlows.CurrentValue()!].ShouldBe("5");
         properties[CiliumLanguageManager.Instance.ServiceMapNodePropertiesView_AllowedFlows.CurrentValue()!].ShouldBe("7");
         properties[CiliumLanguageManager.Instance.ServiceMapNodePropertiesView_DeniedFlows.CurrentValue()!].ShouldBe("1");
-        var accessPoints = properties[CiliumLanguageManager.Instance.ServiceMapNodePropertiesView_AccessPoints.CurrentValue()!]
-            .ShouldNotBeNull();
+        var accessPoints = properties[CiliumLanguageManager.Instance.ServiceMapNodePropertiesView_AccessPoints.CurrentValue()!];
         accessPoints.ShouldContain("TCP:8080");
         accessPoints.ShouldContain("4 flows");
         accessPoints.ShouldContain("HTTP");
@@ -886,7 +885,7 @@ public sealed class ServiceMapViewTests
         viewModel.EdgeRoutingAlgorithm.ShouldBe(EdgeRoutingAlgorithmTypeEnum.None);
         graphControl.EdgeRoutingAlgorithm.ShouldBe(EdgeRoutingAlgorithmTypeEnum.None);
         graphControl.Area.LogicCore!.DefaultEdgeRoutingAlgorithm.ShouldBe(EdgeRoutingAlgorithmTypeEnum.None);
-        layoutSelector.ItemsSource.ShouldBeAssignableTo<IEnumerable<LayoutAlgorithmTypeEnum>>().ShouldNotBeNull().Count()
+        layoutSelector.ItemsSource.ShouldBeAssignableTo<IEnumerable<LayoutAlgorithmTypeEnum>>().Count()
             .ShouldBe(Enum.GetValues<LayoutAlgorithmTypeEnum>().Length - 1);
         layoutSelector.SelectedItem = LayoutAlgorithmTypeEnum.Circular;
         viewModel.LayoutAlgorithm.ShouldBe(LayoutAlgorithmTypeEnum.Circular);
@@ -931,13 +930,13 @@ public sealed class ServiceMapViewTests
         graphControl.GraphXVertexCount.ShouldBe(2);
         graphControl.GraphXEdgeCount.ShouldBe(1);
         var serverVertex = graphControl.Area.VertexList.Values
-            .Single(vertex => ((ServiceMapGraphControl.ServiceMapVertex)vertex.DataContext!).Node?.Id == "team-b/server");
+            .Single(vertex => ((ServiceMapGraphControl.ServiceMapVertex)vertex.DataContext!).Node.Id == "team-b/server");
         var serverNodeBorder = serverVertex.GetVisualDescendants()
             .OfType<Border>()
             .Single(border => border.Classes.Contains("ServiceMapNode"));
-        ToolTip.GetTip(serverNodeBorder)!.ToString()!.ShouldContain("TCP:8080");
+        ToolTip.GetTip(serverNodeBorder)!.ToString().ShouldContain("TCP:8080");
         ToolTip.GetTip(graphControl.Area.GetVisualDescendants().OfType<EdgeControl>().Single())
-            .ShouldBe(CiliumLanguageManager.Instance.ServiceMapGraphControl_EdgeTooltipFormat.CurrentValue()!
+            .ShouldBe(CiliumLanguageManager.Instance.ServiceMapGraphControl_EdgeTooltipFormat.CurrentValue()
                 .Replace("{0}", "2", StringComparison.Ordinal)
                 .Replace("{1}", "TCP 8080 (2)", StringComparison.Ordinal));
         emptyState.IsVisible.ShouldBeFalse();
@@ -980,13 +979,13 @@ public sealed class ServiceMapViewTests
             () => graphControl.Area.GetVisualDescendants()
                 .OfType<Border>()
                 .Any(border => border.Classes.Contains("ServiceMapNode")
-                    && ToolTip.GetTip(border)?.ToString()?.Contains("TCP:8443", StringComparison.Ordinal) == true),
+                    && ToolTip.GetTip(border)?.ToString().Contains("TCP:8443", StringComparison.Ordinal) == true),
             timeoutMs: 5_000,
             cancellationToken: TestContext.Current.CancellationToken,
             beforePoll: () => Dispatcher.UIThread.RunJobs());
 
         var updatedServerVertex = graphControl.Area.VertexList.Values
-            .Single(vertex => ((ServiceMapGraphControl.ServiceMapVertex)vertex.DataContext!).Node?.Id == "team-b/server");
+            .Single(vertex => ((ServiceMapGraphControl.ServiceMapVertex)vertex.DataContext!).Node.Id == "team-b/server");
         var updatedNodeBorder = updatedServerVertex.GetVisualDescendants()
             .OfType<Border>()
             .Single(border => border.Classes.Contains("ServiceMapNode"));

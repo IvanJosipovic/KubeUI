@@ -27,7 +27,6 @@ public sealed class SettingsViewScreenshotTests
             {
                 Hubble = false,
                 DisableJsonSerializationReflection = false,
-                DisableYamlSerializationReflection = true
             }
         };
         var settingsService = new Mock<ISettingsService>();

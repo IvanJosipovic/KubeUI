@@ -1,5 +1,5 @@
 using System.Collections;
-using System.Globalization;
+using System.Text.Json;
 using Dock.Model.Core;
 using FluentAvalonia.UI.Controls;
 using HanumanInstitute.MvvmDialogs;
@@ -430,7 +430,6 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
                 ? HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmUpgradeTitle.CurrentValue()!
                 : HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmInstallTitle.CurrentValue()!,
             Content = string.Format(
-                CultureInfo.CurrentCulture,
                 _editing
                     ? HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmUpgradeContent.CurrentValue()!
                     : HelmLanguageManager.Instance.HelmReleaseEditorView_ConfirmInstallContent.CurrentValue()!,
@@ -543,7 +542,7 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
             && (TimeoutSeconds is null or >= 0)
             && TryParseValues(out _, out _);
 
-    private bool TryParseValues(out IReadOnlyDictionary<string, object?>? values, out string error)
+    private bool TryParseValues(out JsonElement values, out string error)
     {
         try
         {
@@ -551,9 +550,9 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
             error = string.Empty;
             return true;
         }
-        catch (Exception exception) when (exception is YamlException or InvalidOperationException)
+        catch (Exception exception) when (exception is JsonException or YamlException or InvalidOperationException)
         {
-            values = null;
+            values = default;
             error = exception.Message;
             return false;
         }
@@ -588,25 +587,17 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
                 var match = _chartMatches.FirstOrDefault(item => item.Reference == value);
                 if (match is not null)
                 {
-                    var separator = value.IndexOf('/');
-                    if (separator <= 0)
+                    SelectedRepository = value[..value.IndexOf('/')];
+                    AvailableCharts.Clear();
+                    foreach (var item in _chartMatches)
                     {
-                        SelectedChart = match.ChartName;
-                    }
-                    else
-                    {
-                        SelectedRepository = value[..separator];
-                        AvailableCharts.Clear();
-                        foreach (var item in _chartMatches)
+                        if (item.Reference == $"{SelectedRepository}/{item.ChartName}" && !AvailableCharts.Contains(item.ChartName))
                         {
-                            if (item.Reference == $"{SelectedRepository}/{item.ChartName}" && !AvailableCharts.Contains(item.ChartName))
-                            {
-                                AvailableCharts.Add(item.ChartName);
-                            }
+                            AvailableCharts.Add(item.ChartName);
                         }
-
-                        SelectedChart = match.ChartName;
                     }
+
+                    SelectedChart = match.ChartName;
                 }
                 else
                 {

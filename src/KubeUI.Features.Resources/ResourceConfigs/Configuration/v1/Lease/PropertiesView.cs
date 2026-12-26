@@ -16,15 +16,15 @@ public sealed class PropertiesView : ViewBase<V1Lease>
                     .Value(vm.Spec.HolderIdentity),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.LeasePropertiesView_Lease_Duration_Seconds.CurrentValue()!)
-                    .Value((object?)vm.Spec.LeaseDurationSeconds ?? string.Empty),
+                    .Value(vm.Spec.LeaseDurationSeconds),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.LeasePropertiesView_Acquire_Time.CurrentValue()!)
-                    .Value((object?)vm.Spec.AcquireTime ?? string.Empty),
+                    .Value(vm.Spec.AcquireTime),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.LeasePropertiesView_Renew_Time.CurrentValue()!)
-                    .Value((object?)vm.Spec.RenewTime ?? string.Empty),
+                    .Value(vm.Spec.RenewTime),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.LeasePropertiesView_Lease_Transitions.CurrentValue()!)
-                    .Value((object?)vm.Spec.LeaseTransitions ?? string.Empty));
+                    .Value(vm.Spec.LeaseTransitions));
     }
 }

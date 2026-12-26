@@ -73,11 +73,7 @@ public class TestApp : KubeUIApplication, IDisposable
         Dispose();
     }
 
-    public void Dispose()
-    {
-        DisposeCoreAsync().GetAwaiter().GetResult();
-        GC.SuppressFinalize(this);
-    }
+    public void Dispose() => DisposeCoreAsync().GetAwaiter().GetResult();
 
     private async Task DisposeCoreAsync()
     {
@@ -186,7 +182,7 @@ public class TestApp : KubeUIApplication, IDisposable
             services.Replace(ServiceDescriptor.Singleton<IKubeConfigPathProvider>(
                 new KubernetesTestKubeConfigPathProvider(kubeConfigPath)));
             configureServices?.Invoke(services);
-        }, settingsOverride: new TestSettingsPersistence().Load());
+        });
 
         var host = builder.Build();
         return host;
@@ -205,6 +201,7 @@ public class TestApp : KubeUIApplication, IDisposable
             {
                 PreviewFeatures = new()
                 {
+                    Helm = true,
                     Hubble = true
                 }
             }

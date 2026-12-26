@@ -27,14 +27,8 @@ public sealed partial class V1PersistentVolumeClaimConfig : ResourceConfig<V1Per
             {
                 Key = "size",
                 Name = ResourcesLanguageManager.Instance.V1PersistentVolumeClaimConfig_Size.CurrentValue()!,
-                Display = x => x.Spec.Resources?.Requests is { } requests
-                    && requests.TryGetValue("storage", out var storage)
-                        ? storage?.CanonicalizeString(ResourceQuantity.SuffixFormat.BinarySI) ?? ""
-                        : "",
-                Field = x => x.Spec.Resources?.Requests is { } requests
-                    && requests.TryGetValue("storage", out var storage)
-                        ? storage?.ToDecimal() ?? 0
-                        : 0,
+                Display = x => x.Spec.Resources?.Requests["storage"]?.CanonicalizeString(ResourceQuantity.SuffixFormat.BinarySI) ?? "",
+                Field = x => x.Spec.Resources?.Requests["storage"]?.ToDecimal() ?? 0,
             },
             AgeColumn(),
             new ResourceListColumn<V1PersistentVolumeClaim, string>()

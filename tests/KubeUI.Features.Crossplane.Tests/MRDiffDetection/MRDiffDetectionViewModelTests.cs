@@ -11,7 +11,6 @@ using KubeUI.App.Infrastructure.Platform;
 using KubeUI.App.Shell.Main;
 using KubeUI.Features.Crossplane.MRDiffDetection;
 using KubeUI.Features.Resources;
-using KubeUI.Features.Resources.Settings;
 using KubeUI.Kubernetes;
 using KubeUI.Kubernetes.Serialization;
 using KubeUI.Testing.Utilities;
@@ -45,10 +44,10 @@ public sealed class MRDiffDetectionViewModelTests
     public async Task Provider_log_diffs_are_searchable_and_clear_restarts_tail_replay()
     {
         await using var fixture = await CrossplaneTestCluster.CreateWithProviderAsync(
+            TestContext.Current.CancellationToken,
             [CreateProviderPod(restartCount: 0)],
             providerName: "provider-demo",
-            widgetUid: "uid-1",
-            cancellationToken: TestContext.Current.CancellationToken);
+            widgetUid: "uid-1");
         var runtime = fixture.Cluster.Cluster;
 
         // The fake API server assigns uids; read the observed widget uid so the provider
@@ -210,14 +209,14 @@ public sealed class MRDiffDetectionViewModelTests
         await WaitForAsync(() => GetRows(viewModel).Length == 3);
         await CrossplaneTestCluster.CreateCustomResourceAsync(
             fixture,
+            TestContext.Current.CancellationToken,
             providerKind,
             new GenericKubernetesObject
             {
                 ApiVersion = "pkg.crossplane.io/v1",
                 Kind = "Provider",
                 Metadata = new V1ObjectMeta { Name = "provider-another" }
-            },
-            TestContext.Current.CancellationToken);
+            });
         await WaitForAsync(() => viewModel.Providers.Count == 2);
         viewModel.SelectedProvider?.Name.ShouldBe("provider-demo");
 
@@ -251,14 +250,14 @@ public sealed class MRDiffDetectionViewModelTests
         await WaitForAsync(() => GetRows(viewModel).Length == 0);
         await CrossplaneTestCluster.DeleteCustomResourceAsync(
             fixture,
+            TestContext.Current.CancellationToken,
             providerKind,
             new GenericKubernetesObject
             {
                 ApiVersion = "pkg.crossplane.io/v1",
                 Kind = "Provider",
                 Metadata = new V1ObjectMeta { Name = "provider-demo" }
-            },
-            TestContext.Current.CancellationToken);
+            });
         await WaitForAsync(() => viewModel.Status == CrossplaneLanguageManager.Instance.MRDiffDetectionView_SelectProvider.CurrentValue());
         viewModel.SelectedProvider.ShouldBeNull();
         var seedingToken = await seedStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
@@ -347,8 +346,8 @@ public sealed class MRDiffDetectionViewModelTests
     public async Task Provider_monitor_failures_are_reported_in_status()
     {
         await using var fixture = await CrossplaneTestCluster.CreateWithProviderAsync(
-            [CreateProviderPod(restartCount: 0)],
-            cancellationToken: TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken,
+            [CreateProviderPod(restartCount: 0)]);
         var runtime = fixture.Cluster.Cluster;
         GroupApiVersionKind providerKind = new("pkg.crossplane.io", "v1", "Provider", "providers");
 

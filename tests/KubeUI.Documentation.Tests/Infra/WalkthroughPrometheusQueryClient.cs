@@ -39,9 +39,13 @@ internal sealed class WalkthroughPrometheusQueryClient : IPrometheusQueryClient
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stepSeconds);
-        if (start > end)
+        if (stepSeconds <= 0 || start > end)
         {
+            if (stepSeconds <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(stepSeconds));
+            }
+
             throw new ArgumentOutOfRangeException(nameof(start), "Prometheus range start must not follow its end.");
         }
 

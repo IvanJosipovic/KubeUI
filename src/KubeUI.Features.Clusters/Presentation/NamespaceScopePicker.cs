@@ -14,36 +14,40 @@ namespace KubeUI.Features.Clusters.Presentation;
 /// Callers control visibility through <see cref="Visual.IsVisible"/> and disable selection and
 /// linking independently for read-only scopes.
 /// </summary>
-public sealed partial class NamespaceScopePicker : UserControl
+public sealed class NamespaceScopePicker : UserControl
 {
     private readonly MultiComboBox _picker;
 
-    /// <summary>Gets or sets the available <see cref="V1Namespace"/> items.</summary>
-    [GeneratedDirectProperty]
-    public partial IEnumerable? Namespaces { get; set; }
+    /// <summary>Identifies <see cref="Namespaces"/>.</summary>
+    public static readonly DirectProperty<NamespaceScopePicker, IEnumerable?> NamespacesProperty =
+        AvaloniaProperty.RegisterDirect<NamespaceScopePicker, IEnumerable?>(nameof(Namespaces), x => x.Namespaces, (x, value) => x.Namespaces = value);
 
-    /// <summary>
-    /// Gets or sets the caller-owned selection list. The picker uses this same instance;
-    /// replacing it retargets selection without copying or assigning meaning to an empty list.
-    /// </summary>
-    [GeneratedDirectProperty]
-    public partial IList? SelectedNamespaces { get; set; }
+    /// <summary>Identifies <see cref="SelectedNamespaces"/>.</summary>
+    public static readonly DirectProperty<NamespaceScopePicker, IList?> SelectedNamespacesProperty =
+        AvaloniaProperty.RegisterDirect<NamespaceScopePicker, IList?>(nameof(SelectedNamespaces), x => x.SelectedNamespaces, (x, value) => x.SelectedNamespaces = value);
 
-    /// <summary>Gets or sets whether selection is linked. Defaults to true; callers implement linking policy.</summary>
-    [GeneratedDirectProperty(UnsetValue = true)]
-    public partial bool IsSelectionLinked { get; set; } = true;
+    /// <summary>Identifies <see cref="IsSelectionLinked"/>.</summary>
+    public static readonly DirectProperty<NamespaceScopePicker, bool> IsSelectionLinkedProperty =
+        AvaloniaProperty.RegisterDirect<NamespaceScopePicker, bool>(nameof(IsSelectionLinked), x => x.IsSelectionLinked, (x, value) => x.IsSelectionLinked = value, unsetValue: true);
 
-    /// <summary>Gets or sets whether namespace selection is enabled, independently of linking. Defaults to true.</summary>
-    [GeneratedDirectProperty(UnsetValue = true)]
-    public partial bool IsSelectionEnabled { get; set; } = true;
+    /// <summary>Identifies <see cref="IsSelectionEnabled"/>.</summary>
+    public static readonly DirectProperty<NamespaceScopePicker, bool> IsSelectionEnabledProperty =
+        AvaloniaProperty.RegisterDirect<NamespaceScopePicker, bool>(nameof(IsSelectionEnabled), x => x.IsSelectionEnabled, (x, value) => x.IsSelectionEnabled = value, unsetValue: true);
 
-    /// <summary>Gets or sets whether the link toggle is enabled, independently of selection. Defaults to true.</summary>
-    [GeneratedDirectProperty(UnsetValue = true)]
-    public partial bool IsLinkEnabled { get; set; } = true;
+    /// <summary>Identifies <see cref="IsLinkEnabled"/>.</summary>
+    public static readonly DirectProperty<NamespaceScopePicker, bool> IsLinkEnabledProperty =
+        AvaloniaProperty.RegisterDirect<NamespaceScopePicker, bool>(nameof(IsLinkEnabled), x => x.IsLinkEnabled, (x, value) => x.IsLinkEnabled = value, unsetValue: true);
 
-    /// <summary>Gets or sets the multi-select width, excluding the link toggle. Defaults to 200 pixels.</summary>
-    [GeneratedDirectProperty(UnsetValue = 200d)]
-    public partial double PickerWidth { get; set; } = 200;
+    /// <summary>Identifies <see cref="PickerWidth"/>.</summary>
+    public static readonly DirectProperty<NamespaceScopePicker, double> PickerWidthProperty =
+        AvaloniaProperty.RegisterDirect<NamespaceScopePicker, double>(nameof(PickerWidth), x => x.PickerWidth, (x, value) => x.PickerWidth = value, unsetValue: 200);
+
+    private IEnumerable? _namespaces;
+    private IList? _selectedNamespaces;
+    private bool _isSelectionLinked = true;
+    private bool _isSelectionEnabled = true;
+    private bool _isLinkEnabled = true;
+    private double _pickerWidth = 200;
 
     /// <summary>Creates a compact namespace multi-select and adjacent link toggle.</summary>
     public NamespaceScopePicker()
@@ -67,6 +71,7 @@ public sealed partial class NamespaceScopePicker : UserControl
         picker.Bind(ItemsControl.ItemsSourceProperty, CompiledBinding.Create<NamespaceScopePicker, IEnumerable?>(x => x.Namespaces, source: this));
         picker.Bind(MultiComboBox.SelectedItemsProperty, CompiledBinding.Create<NamespaceScopePicker, IList?>(x => x.SelectedNamespaces, source: this, mode: BindingMode.OneWay));
         picker.Bind(IsEnabledProperty, CompiledBinding.Create<NamespaceScopePicker, bool>(x => x.IsSelectionEnabled, source: this));
+        _picker = picker;
 
         ToggleButton link = new()
         {
@@ -77,7 +82,6 @@ public sealed partial class NamespaceScopePicker : UserControl
         link.Bind(ToggleButton.IsCheckedProperty, CompiledBinding.Create<NamespaceScopePicker, bool>(x => x.IsSelectionLinked, source: this, mode: BindingMode.TwoWay));
         link.Bind(IsEnabledProperty, CompiledBinding.Create<NamespaceScopePicker, bool>(x => x.IsLinkEnabled, source: this));
 
-        _picker = picker;
         Content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -85,12 +89,54 @@ public sealed partial class NamespaceScopePicker : UserControl
         };
     }
 
+    /// <summary>Gets or sets the available <see cref="V1Namespace"/> items.</summary>
+    public IEnumerable? Namespaces
+    {
+        get => _namespaces;
+        set => SetAndRaise(NamespacesProperty, ref _namespaces, value);
+    }
+
     /// <summary>
-    /// Unchecks item containers whose checked state no longer matches the caller-owned selection
-    /// before those containers reattach to the logical tree. Ursa unsubscribes from selection
-    /// changes on unload and re-adds a still-checked item when it reattaches, which otherwise
-    /// restores a filter that was cleared while a different tab was active. The caller-owned
-    /// selection list is never changed here.
+    /// Gets or sets the caller-owned selection list. The picker uses this same instance;
+    /// replacing it retargets selection without copying or assigning meaning to an empty list.
+    /// </summary>
+    public IList? SelectedNamespaces
+    {
+        get => _selectedNamespaces;
+        set => SetAndRaise(SelectedNamespacesProperty, ref _selectedNamespaces, value);
+    }
+
+    /// <summary>Gets or sets whether selection is linked. Defaults to true; callers implement linking policy.</summary>
+    public bool IsSelectionLinked
+    {
+        get => _isSelectionLinked;
+        set => SetAndRaise(IsSelectionLinkedProperty, ref _isSelectionLinked, value);
+    }
+
+    /// <summary>Gets or sets whether namespace selection is enabled, independently of linking. Defaults to true.</summary>
+    public bool IsSelectionEnabled
+    {
+        get => _isSelectionEnabled;
+        set => SetAndRaise(IsSelectionEnabledProperty, ref _isSelectionEnabled, value);
+    }
+
+    /// <summary>Gets or sets whether the link toggle is enabled, independently of selection. Defaults to true.</summary>
+    public bool IsLinkEnabled
+    {
+        get => _isLinkEnabled;
+        set => SetAndRaise(IsLinkEnabledProperty, ref _isLinkEnabled, value);
+    }
+
+    /// <summary>Gets or sets the multi-select width, excluding the link toggle. Defaults to 200 pixels.</summary>
+    public double PickerWidth
+    {
+        get => _pickerWidth;
+        set => SetAndRaise(PickerWidthProperty, ref _pickerWidth, value);
+    }
+
+    /// <summary>
+    /// Clears item-container selection that no longer matches the caller-owned list after the
+    /// picker is reattached. Ursa can restore a stale checked item when its container is reused.
     /// </summary>
     protected override void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)
     {

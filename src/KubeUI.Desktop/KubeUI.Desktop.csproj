@@ -27,7 +27,6 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Process" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
-    <PackageReference Include="OpenTelemetry.Resources.Host" />
     <PackageReference Include="OpenTelemetry.Resources.OperatingSystem" />
   </ItemGroup>
 
@@ -36,13 +35,16 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)' == 'Release'">
-    <TrimmerRootAssembly Include="KubernetesClient" /> <!-- Reflection-based YAML serialization inspects Kubernetes API models. -->
     <!-- Whole-assembly roots increase bundle size; each item retains the named reflection-based runtime feature. -->
     <TrimmerRootAssembly Include="Xaml.Behaviors.Interactivity" /> <!-- Helm lifecycle EventTriggerBehavior resolves event members dynamically. -->
     <TrimmerRootAssembly Include="JsonPathLINQ" /> <!-- Kubernetes JSONPath resource queries. -->
     <TrimmerRootAssembly Include="HanumanInstitute.MvvmDialogs.Avalonia" /> <!-- Runtime Avalonia dialog/view resolution. -->
     <TrimmerRootAssembly Include="Dock.Avalonia" /> <!-- Docking default templates and runtime view creation. -->
     <TrimmerRootDescriptor Include="ILLink.XamlRoots.xml" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="Declarative.Avalonia.AgentTools" />
   </ItemGroup>
 
   <ItemGroup>
@@ -56,7 +58,7 @@
 
   <Target Name="DisableAnalyzers" BeforeTargets="CoreCompile">
     <ItemGroup>
-      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'SVCSystems.Avalonia.CSharpUI.SourceGenerator' Or '%(Filename)' == 'Avalonia.Generators' Or '%(Filename)' == 'Avalonia.Analyzers.VisualBasic' or '%(Filename)' == 'Avalonia.Analyzers.CSharp' or '%(Filename)' == 'CommunityToolkit.Mvvm.SourceGenerators'" />
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'Avalonia.Markup.Declarative.SourceGenerator' Or '%(Filename)' == 'Avalonia.Generators' Or '%(Filename)' == 'Avalonia.Analyzers.VisualBasic' or '%(Filename)' == 'Avalonia.Analyzers.CSharp' or '%(Filename)' == 'CommunityToolkit.Mvvm.SourceGenerators'" />
     </ItemGroup>
   </Target>
 </Project>

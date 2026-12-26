@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <PackageReference Include="KokoroSharp.CPU" />
+    <PackageReference Include="SVCSystems.Avalonia.CSharpUI" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 

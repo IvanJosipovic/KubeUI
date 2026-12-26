@@ -22,15 +22,15 @@ public sealed class PropertiesView : ViewBase<V1PodDisruptionBudget>
                     .Value(vm.Spec.Selector?.MatchLabels.Count ?? 0),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.PodDisruptionBudgetPropertiesView_Disruptions_Allowed.CurrentValue()!)
-                    .Value((object?)vm.Status.DisruptionsAllowed ?? string.Empty),
+                    .Value(vm.Status.DisruptionsAllowed),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.PodDisruptionBudgetPropertiesView_Current_Healthy.CurrentValue()!)
-                    .Value((object?)vm.Status.CurrentHealthy ?? string.Empty),
+                    .Value(vm.Status.CurrentHealthy),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.PodDisruptionBudgetPropertiesView_Desired_Healthy.CurrentValue()!)
-                    .Value((object?)vm.Status.DesiredHealthy ?? string.Empty),
+                    .Value(vm.Status.DesiredHealthy),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.PodDisruptionBudgetPropertiesView_Expected_Pods.CurrentValue()!)
-                    .Value((object?)vm.Status.ExpectedPods ?? string.Empty));
+                    .Value(vm.Status.ExpectedPods));
     }
 }

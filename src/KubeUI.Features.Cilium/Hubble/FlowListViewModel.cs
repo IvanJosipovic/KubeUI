@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Globalization;
 using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using Avalonia.Controls.Selection;
 using Avalonia.Controls.Templates;
+using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,7 +20,6 @@ using KubeUI.Features.Resources;
 using KubeUI.Kubernetes;
 using Microsoft.Extensions.Logging;
 using SvcSystems.Avalonia.DynamicTableView;
-using SVCSystems.Avalonia.CSharpUI;
 using Controls = KubeUI.Features.Cilium.Hubble.Controls;
 using HubbleConnectionStatus = KubeUI.Features.Cilium.Hubble.ConnectionStatus;
 
@@ -178,7 +177,7 @@ public sealed partial class FlowListViewModel : ViewModelBase, IInitializeCluste
                 CiliumLanguageManager.Instance.FlowListView_ColumnTimestamp.CurrentValue()!,
                 typeof(DateTime),
                 flow => flow.Timestamp,
-                flow => flow.Timestamp.ToString("HH:mm:ss.fff", CultureInfo.CurrentCulture)),
+                flow => flow.Timestamp.ToString("HH:mm:ss.fff")),
             new DynamicTableViewColumn<FlowViewModel>(
                 "Verdict",
                 CiliumLanguageManager.Instance.FlowListView_ColumnVerdict.CurrentValue()!,
@@ -562,8 +561,7 @@ public sealed partial class FlowListViewModel : ViewModelBase, IInitializeCluste
     }
 
     public void Dispose()
-        // Dispose is synchronous: observe the async cleanup via Task without blocking the UI thread.
-        => _ = DisposeAsync().AsTask();
+        => _ = DisposeAsync();
 
     /// <summary>Stops flow collection and releases the connection and table resources.</summary>
     public async ValueTask DisposeAsync()

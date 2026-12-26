@@ -1,6 +1,7 @@
 using System.Collections;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
+using Avalonia.Markup.Declarative;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.Input;
@@ -12,7 +13,6 @@ using KubeUI.Controls.Presentation;
 using KubeUI.Features.Cilium.Hubble;
 using KubeUI.Features.Clusters.Presentation;
 using SvcSystems.Avalonia.DynamicTableView;
-using SVCSystems.Avalonia.CSharpUI;
 
 namespace KubeUI.Features.Cilium.Hubble;
 
@@ -149,8 +149,8 @@ file sealed class BoolToBrushConverter : IValueConverter
     public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
     {
         var selected = value is true ? _trueValue : _falseValue;
-        return selected is DynamicResourceExtension dre && dre.ResourceKey is { } key
-            ? (Application.Current?.TryGetResource(key, Application.Current.ActualThemeVariant, out var r) == true ? r : selected)
+        return selected is DynamicResourceExtension dre
+            ? (Application.Current?.TryGetResource(dre.ResourceKey, Application.Current.ActualThemeVariant, out var r) == true ? r : selected)
             : selected;
     }
 

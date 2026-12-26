@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Avalonia.VisualTree;
 using Humanizer;
 using k8s;
@@ -74,19 +73,14 @@ public abstract class MetricsHistoryCellBase<TResource> : UserControl, IInitiali
 
     public ClusterWorkspace? Cluster { get; private set; }
 
-    /// <summary>Whether a metrics history request is still in flight, including its completion on the UI thread.</summary>
-    internal bool IsHistoryLoadPending => _metricsServerCancellation is not null || _prometheusCancellation is not null;
-
     protected abstract bool IsMemoryMetric { get; }
 
-    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "Protected API contract; renaming a parameter is a breaking change for derived types. Revisit in next major version.")]
     protected abstract MetricResultSet CaptureMetricsServerHistory(
         ClusterWorkspace cluster,
         TResource resource,
         DateTimeOffset start,
         DateTimeOffset end);
 
-    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "Protected API contract; renaming a parameter is a breaking change for derived types. Revisit in next major version.")]
     protected abstract MetricRequest CreatePrometheusRequest(TResource resource, DateTimeOffset end);
 
     protected abstract double? GetMetricLimit(TResource resource);
@@ -555,7 +549,7 @@ public abstract class MetricsHistoryCellBase<TResource> : UserControl, IInitiali
     private string FormatValue(double value)
     {
         return IsMemoryMetric
-            ? ((long)value).Bytes().Humanize(System.Globalization.CultureInfo.CurrentCulture)
+            ? ((long)value).Bytes().Humanize()
             : $"{value:0.##}c";
     }
 

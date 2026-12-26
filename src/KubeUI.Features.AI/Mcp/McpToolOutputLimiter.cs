@@ -39,7 +39,10 @@ public static class McpToolOutputLimiter
         public void Advance(int count)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(count);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(count, _buffer.Length);
+            if (count > _buffer.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count));
+            }
             if (count > maximumBytes - _written)
             {
                 throw new McpToolOutputLimitExceededException();

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace KubeUI.Controls.Presentation;
 
 /// <summary>Formats UTC timestamps as compact relative ages for shared UI presentation.</summary>
@@ -61,8 +59,8 @@ public static class RelativeAgeFormatter
         var normalized = NormalizeUtc(timestampUtc.Value);
         var local = normalized.ToLocalTime();
         var localText = local.Date == utcNow.ToLocalTime().Date
-            ? local.ToString("t", CultureInfo.CurrentCulture)
-            : local.ToString("g", CultureInfo.CurrentCulture);
+            ? local.ToString("t")
+            : local.ToString("g");
 
         return $"{FormatPrettyAge(normalized, utcNow)} ago ({localText})";
     }

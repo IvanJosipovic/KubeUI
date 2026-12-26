@@ -16,6 +16,7 @@ using KubeUI.Features.Resources.Workloads.v1.Pod.Behaviors;
 using KubeUI.Features.Resources.Workloads.v1.Pod.Services;
 using KubeUI.Features.Resources.Workloads.v1.Pod.ViewModels;
 using KubeUI.Features.Resources.Workloads.v1.Pod.Views;
+using FluentIcons.Avalonia;
 using Microsoft.Extensions.Logging;
 using Shouldly;
 using TreeComboBox = Ursa.Controls.TreeComboBox;

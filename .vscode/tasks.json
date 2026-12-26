@@ -68,7 +68,12 @@
             "command": "dotnet",
             "args": [
                 "test",
-                "--no-restore"
+                "--no-restore",
+                "--tl:off",
+                "-clp:ErrorsOnly",
+                "--hangdump",
+                "--hangdump-timeout",
+                "5m"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"

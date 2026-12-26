@@ -298,6 +298,12 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (e.PropertyName == nameof(IClusterRuntime.Name) && Dispatcher.UIThread.CheckAccess())
+        {
+            RenameCluster(runtime);
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             if (!_clusterNavigation.TryGetWorkspace(runtime, out var cluster))
@@ -317,6 +323,12 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
                 {
                     _logger.LogDebug("Navigation runtime state event ignored because node is missing for {ClusterName}", runtime.Name);
                 }
+                return;
+            }
+
+            if (e.PropertyName == nameof(IClusterRuntime.Name))
+            {
+                RenameCluster(runtime);
                 return;
             }
 
@@ -429,14 +441,10 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
         }
 
         _treeBuilder.Reconcile(node);
-        // Guard avoids allocating the params array when Debug logging is disabled.
-        if (_logger.IsEnabled(LogLevel.Debug))
-        {
-            _logger.LogDebug(
-                "Navigation reconciled for {ClusterName}: Items={Items}",
-                cluster.Runtime.Name,
-                node.NavigationItems.Count);
-        }
+        _logger.LogDebug(
+            "Navigation reconciled for {ClusterName}: Items={Items}",
+            cluster.Runtime.Name,
+            node.NavigationItems.Count);
     }
 
     private void OnClusterCustomResourceDefinitionChanged(ClusterWorkspace cluster)

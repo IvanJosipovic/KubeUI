@@ -7,7 +7,6 @@ using KubeUI.App.Services.Settings;
 using KubeUI.App.Shell.Navigation;
 using KubeUI.App.Tests.Infra;
 using KubeUI.Desktop;
-using KubeUI.Features.Cilium;
 using KubeUI.Features.Cilium.Hubble;
 using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Features.Crossplane;
@@ -26,13 +25,15 @@ namespace KubeUI.App.Tests.App.Shell;
 public sealed class NavigationSectionTests
 {
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task helm_is_always_available_and_settings_control_hubble_navigation_after_restart(bool hubbleEnabled)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task settings_control_helm_and_hubble_navigation_after_restart(bool helmEnabled, bool hubbleEnabled)
     {
         using var workspace = await Application.Current.CreateClusterAsync(config => config.Resources = [CreateCiliumCrd("cilium.io")]);
-        (await workspace.Runtime.IsCiliumInstalledAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
         SettingsPersistenceData settings = new();
+        settings.Settings.PreviewFeatures.Helm = helmEnabled;
         settings.Settings.PreviewFeatures.Hubble = hubbleEnabled;
         var persistence = new Mock<ISettingsPersistence>();
         persistence.Setup(value => value.Load()).Returns(settings);
@@ -40,27 +41,28 @@ public sealed class NavigationSectionTests
         persistence.Setup(value => value.Save(It.IsAny<SettingsPersistenceData>())).Returns(true);
 
         using var original = CreateHost();
-        AssertNavigation(original, hubbleEnabled);
+        AssertNavigation(original, helmEnabled, hubbleEnabled);
 
+        settings.Settings.PreviewFeatures.Helm = !helmEnabled;
         settings.Settings.PreviewFeatures.Hubble = !hubbleEnabled;
-        AssertNavigation(original, hubbleEnabled);
+        AssertNavigation(original, helmEnabled, hubbleEnabled);
 
         using var restarted = CreateHost();
-        AssertNavigation(restarted, !hubbleEnabled);
-        AssertNavigation(original, hubbleEnabled);
+        AssertNavigation(restarted, !helmEnabled, !hubbleEnabled);
+        AssertNavigation(original, helmEnabled, hubbleEnabled);
 
         IHost CreateHost() => Program.CreateHostBuilder(
             [], includeOptionalServices: false,
             configureServices: services => services.AddSingleton(persistence.Object),
             settingsOverride: settings).Build();
 
-        void AssertNavigation(IHost host, bool expectedHubble)
+        void AssertNavigation(IHost host, bool expectedHelm, bool expectedHubble)
         {
             var catalog = host.Services.GetRequiredService<NavigationSectionCatalog>();
             foreach (var id in new[] { HelmNavigationSectionProvider.ChartsDocumentId, HelmNavigationSectionProvider.RepositoriesDocumentId, HelmNavigationSectionProvider.ReleasesDocumentId })
             {
                 catalog.TryGetDocument(id, out var document).ShouldBeTrue();
-                document.IsAvailable(workspace).ShouldBeTrue();
+                document.IsAvailable(workspace).ShouldBe(expectedHelm);
             }
 
             foreach (var id in new[] { HubbleNavigationSectionProvider.FlowsDocumentId, HubbleNavigationSectionProvider.ServiceMapDocumentId })
@@ -71,7 +73,7 @@ public sealed class NavigationSectionTests
 
             using var node = new ClusterNavigationNode(workspace);
             CreateBuilder(catalog).Reconcile(node);
-            node.NavigationItems.Any(item => item.Id == $"{workspace.Runtime.Name}-section-helm").ShouldBeTrue();
+            node.NavigationItems.Any(item => item.Id == $"{workspace.Runtime.Name}-section-helm").ShouldBe(expectedHelm);
             var cilium = node.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-cilium");
             (cilium?.NavigationItems.Any(item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_GroupName.CurrentValue()) ?? false).ShouldBe(expectedHubble);
         }
@@ -80,7 +82,7 @@ public sealed class NavigationSectionTests
     [Fact]
     public void helm_section_contains_chart_repository_and_release_documents()
     {
-        var provider = new HelmNavigationSectionProvider();
+        var provider = new HelmNavigationSectionProvider(enabled: true);
 
         provider.Section.Id.ShouldBe("helm");
         provider.Section.Name.ShouldBe("Helm");
@@ -104,7 +106,7 @@ public sealed class NavigationSectionTests
         using var workspace = await Application.Current.CreateClusterAsync(connect: false);
         await workspace.Connect();
         using var node = new ClusterNavigationNode(workspace);
-        var builder = CreateBuilder(new NavigationSectionCatalog([new HelmNavigationSectionProvider()]));
+        var builder = CreateBuilder(new NavigationSectionCatalog([new HelmNavigationSectionProvider(enabled: true)]));
 
         builder.Reconcile(node);
 
@@ -136,13 +138,29 @@ public sealed class NavigationSectionTests
     }
 
     [AvaloniaFact]
+    public async Task helm_section_is_hidden_when_feature_flag_is_disabled()
+    {
+        using var workspace = await Application.Current.CreateClusterAsync(connect: false);
+        await workspace.Connect();
+        using var node = new ClusterNavigationNode(workspace);
+        var builder = CreateBuilder(new NavigationSectionCatalog(
+            [new HelmNavigationSectionProvider(enabled: false)]));
+
+        builder.Reconcile(node);
+
+        node.NavigationItems.ShouldNotContain(item => item.Id == $"{workspace.Runtime.Name}-section-helm");
+    }
+
+    [AvaloniaFact]
     public async Task hubble_documents_are_nested_under_cilium_and_hubble()
     {
         using var workspace = await Application.Current.CreateClusterAsync(
             config => config.Resources = [CreateCiliumCrd("cilium.io")],
             connect: false);
         await workspace.Connect();
-        (await workspace.Runtime.IsCiliumInstalledAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
+        await workspace.Runtime.SeedResource<V1CustomResourceDefinition>(
+            waitForReady: true,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         using var node = new ClusterNavigationNode(workspace);
         var provider = new HubbleNavigationSectionProvider(enabled: true);
@@ -168,7 +186,7 @@ public sealed class NavigationSectionTests
         await workspace.Connect();
         using var node = new ClusterNavigationNode(workspace);
         var builder = CreateBuilder(new NavigationSectionCatalog(
-            [new HelmNavigationSectionProvider()]));
+            [new HelmNavigationSectionProvider(enabled: true)]));
 
         builder.Reconcile(node);
 
@@ -209,7 +227,6 @@ public sealed class NavigationSectionTests
             config => config.Resources = [CreateCiliumCrd("cilium.io")],
             connect: false);
         await workspace.Connect();
-        (await workspace.Runtime.IsCiliumInstalledAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
 
         using var node = new ClusterNavigationNode(workspace);
         var provider = new HubbleNavigationSectionProvider(enabled: false);
@@ -264,7 +281,7 @@ public sealed class NavigationSectionTests
     [InlineData("notcrossplane.io", false)]
     [InlineData("Crossplane.io", false)]
     [InlineData(null, false)]
-    public void crossplane_section_matches_exact_group_and_dot_boundary_subgroups(string? group, bool expected)
+    public void crossplane_section_matches_exact_group_and_dot_boundary_subgroups(string group, bool expected)
     {
         var provider = new CrossplaneNavigationSectionProvider();
 
@@ -676,9 +693,8 @@ public sealed class NavigationSectionTests
     private static IResourceConfig CreateResourceConfig(string? group, string apiVersion = "v1")
     {
         var config = new Mock<IResourceConfig>();
-        // A null group is intentional: navigation providers must not treat it as a custom-resource group.
         config.SetupGet(resource => resource.Kind)
-            .Returns(new GroupApiVersionKind(group!, apiVersion, "TestResource", "testresources"));
+            .Returns(new GroupApiVersionKind(group, apiVersion, "TestResource", "testresources"));
         return config.Object;
     }
 

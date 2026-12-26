@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using AvaloniaEdit;
 using k8s;
 using k8s.Models;
 using KubernetesClient.Informer.Client;

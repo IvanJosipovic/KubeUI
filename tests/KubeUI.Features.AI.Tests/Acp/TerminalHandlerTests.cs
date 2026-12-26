@@ -53,8 +53,7 @@ public sealed class TerminalHandlerTests
             TestContext.Current.CancellationToken);
 
         exitStatus.ExitCode.ShouldBe(0u);
-        var output = await handler.GetOutputAsync(
-            TerminalRequests.Output("session", terminalId), TestContext.Current.CancellationToken);
+        var output = await handler.GetOutputAsync(TerminalRequests.Output("session", terminalId));
         output.Truncated.ShouldBeFalse();
         output.Output.ShouldNotBeNullOrWhiteSpace();
         output.ExitStatus.ShouldNotBeNull().ExitCode.ShouldBe(0u);
@@ -73,8 +72,7 @@ public sealed class TerminalHandlerTests
             TerminalRequests.WaitForExit("session", terminalId),
             TestContext.Current.CancellationToken);
 
-        var output = await handler.GetOutputAsync(
-            TerminalRequests.Output("session", terminalId), TestContext.Current.CancellationToken);
+        var output = await handler.GetOutputAsync(TerminalRequests.Output("session", terminalId));
         output.Truncated.ShouldBeTrue();
         output.Output.Length.ShouldBeLessThanOrEqualTo(16);
     }
@@ -84,7 +82,7 @@ public sealed class TerminalHandlerTests
     {
         using var handler = new TerminalHandler(new ScriptedPermissionService(allowed: true));
         var terminalId = await handler.CreateAsync(
-            TerminalRequests.Create("session", "dotnet", ["build", "this-path-does-not-exist.proj"]),
+            TerminalRequests.Create("session", "dotnet", ["build", "--tl:off", "-clp:ErrorsOnly", "this-path-does-not-exist.proj"]),
             TestContext.Current.CancellationToken);
 
         var exitStatus = await handler.WaitForExitAsync(
@@ -117,8 +115,7 @@ public sealed class TerminalHandlerTests
             TerminalRequests.WaitForExit("session", terminalId),
             TestContext.Current.CancellationToken);
 
-        await handler.ReleaseAsync(
-            TerminalRequests.Release("session", terminalId), TestContext.Current.CancellationToken);
+        await handler.ReleaseAsync(TerminalRequests.Release("session", terminalId));
 
         await Should.ThrowAsync<InvalidOperationException>(() => handler.GetOutputAsync(
             TerminalRequests.Output("session", terminalId)).AsTask());

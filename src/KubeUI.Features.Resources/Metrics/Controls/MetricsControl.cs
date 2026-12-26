@@ -67,7 +67,7 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
     private MetricPanelViewModel? _selectedPanel;
 
     /// <summary>Notifies bindings that a plain CLR property on this control has changed.</summary>
-    public new event PropertyChangedEventHandler? PropertyChanged;
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public ObservableCollection<MetricTabViewModel> Tabs { get; } = [];
 
@@ -239,13 +239,13 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
             .HorizontalAlignment(HorizontalAlignment.Stretch)
             .VerticalAlignment(VerticalAlignment.Stretch);
         chart.Bind(
-            SourceGenChart.SeriesProperty,
+            LiveChartsGeneratedCode.SourceGenChart.SeriesProperty,
             CompiledBinding.Create<MetricsControl, IEnumerable<ISeries>>(x => x.SelectedPanel!.Series, source: this));
         chart.Bind(
-            SourceGenCartesianChart.XAxesProperty,
+            LiveChartsGeneratedCode.SourceGenCartesianChart.XAxesProperty,
             CompiledBinding.Create<MetricsControl, ICartesianAxis[]>(x => x.SelectedPanel!.XAxes, source: this));
         chart.Bind(
-            SourceGenCartesianChart.YAxesProperty,
+            LiveChartsGeneratedCode.SourceGenCartesianChart.YAxesProperty,
             CompiledBinding.Create<MetricsControl, ICartesianAxis[]>(x => x.SelectedPanel!.YAxes, source: this));
 
         var metricsGrid = new Grid()
@@ -469,7 +469,7 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
             InvalidateArrange();
             InvalidateVisual();
 
-            foreach (var chart in this.GetVisualDescendants().OfType<CartesianChart>())
+            foreach (var chart in this.GetVisualDescendants().OfType<LiveChartsCore.SkiaSharpView.Avalonia.CartesianChart>())
             {
                 chart.InvalidateMeasure();
                 chart.InvalidateArrange();
@@ -503,11 +503,7 @@ public sealed partial class MetricsControl : UserControl, IInitializeCluster, IN
                 }
                 catch (OperationCanceledException)
                 {
-                    // Avoid allocating the logging arguments when debug logging is disabled.
-                    if (_logger.IsEnabled(LogLevel.Debug))
-                    {
-                        _logger.LogDebug("Metrics refresh canceled for cluster {ClusterName}.", _cluster?.Runtime.Name);
-                    }
+                    _logger.LogDebug("Metrics refresh canceled for cluster {ClusterName}.", _cluster?.Runtime.Name);
                 }
                 catch (Exception ex)
                 {

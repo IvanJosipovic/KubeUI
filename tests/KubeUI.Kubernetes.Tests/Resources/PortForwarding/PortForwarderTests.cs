@@ -248,8 +248,8 @@ public sealed class PortForwarderTests
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1Service>(Verb.Watch);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.List);
         await cluster.Permissions.UpdatePermissionsAllNamespaceAsync<V1EndpointSlice>(Verb.Watch);
-        await cluster.SeedResource<V1Service>(true, TestContext.Current.CancellationToken);
-        await cluster.SeedResource<V1EndpointSlice>(true, TestContext.Current.CancellationToken);
+        await cluster.SeedResource<V1Service>(true);
+        await cluster.SeedResource<V1EndpointSlice>(true);
 
         var service = CreateService();
         service.Spec!.Ports![0].Name = null;

@@ -27,7 +27,7 @@ public sealed partial class PodLogsView : KubeUIView<PodLogsViewModel>
     private const double SourcesWidth = 300;
     private static readonly StringNotNullOrEmptyConverter HasErrorConverter = new();
 
-    [RequiresUnreferencedCode("CSharpUI pod-log view construction may use members removed by trimming.")]
+    [RequiresUnreferencedCode("Declarative pod-log view construction may use members removed by trimming.")]
     protected override object Build(PodLogsViewModel vm)
     {
         ArgumentNullException.ThrowIfNull(vm);
@@ -76,6 +76,7 @@ public sealed partial class PodLogsView : KubeUIView<PodLogsViewModel>
                     new FluentIcon().Icon(Icon.Warning),
                     new TextBlock()
                         .MaxWidth(320)
+                        .VerticalAlignment(VerticalAlignment.Center)
                         .Text(vm, x => x.LogUpdateStatus)
                         .TextTrimming(TextTrimming.CharacterEllipsis),
                     new Button()

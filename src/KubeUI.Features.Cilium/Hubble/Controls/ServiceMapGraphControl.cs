@@ -32,26 +32,22 @@ using Westermo.GraphX.Logic.Models;
 namespace KubeUI.Features.Cilium.Hubble.Controls;
 
 /// <summary>Renders Hubble service-map snapshots through GraphX.</summary>
-public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, IGraphControlFactory
+public sealed class ServiceMapGraphControl : UserControl, IDisposable, IGraphControlFactory
 {
     private static readonly TimeSpan UpdateBuffer = TimeSpan.FromMilliseconds(400);
     private const float GroupOverlapGap = 160f;
 
-    /// <summary>Gets or sets graph snapshot to render.</summary>
-    [GeneratedDirectProperty]
-    public partial ServiceMapGraph? Graph { get; set; }
-
-    /// <summary>Gets or sets GraphX layout algorithm used to position service nodes.</summary>
-    [GeneratedDirectProperty]
-    public partial LayoutAlgorithmTypeEnum LayoutAlgorithm { get; set; } = LayoutAlgorithmTypeEnum.CompoundFDP;
-
-    /// <summary>Gets or sets GraphX edge-routing algorithm used to draw connections.</summary>
-    [GeneratedDirectProperty]
-    public partial EdgeRoutingAlgorithmTypeEnum EdgeRoutingAlgorithm { get; set; } = EdgeRoutingAlgorithmTypeEnum.None;
-
-    /// <summary>Gets or sets command invoked by a rendered node's View context action.</summary>
-    [GeneratedDirectProperty]
-    public partial ICommand? ViewNodeCommand { get; set; }
+    public static readonly DirectProperty<ServiceMapGraphControl, ServiceMapGraph?> GraphProperty =
+        AvaloniaProperty.RegisterDirect<ServiceMapGraphControl, ServiceMapGraph?>(nameof(Graph), control => control.Graph, (control, value) => control.Graph = value);
+    public static readonly DirectProperty<ServiceMapGraphControl, LayoutAlgorithmTypeEnum> LayoutAlgorithmProperty =
+        AvaloniaProperty.RegisterDirect<ServiceMapGraphControl, LayoutAlgorithmTypeEnum>(
+            nameof(LayoutAlgorithm), control => control.LayoutAlgorithm, (control, value) => control.LayoutAlgorithm = value);
+    public static readonly DirectProperty<ServiceMapGraphControl, EdgeRoutingAlgorithmTypeEnum> EdgeRoutingAlgorithmProperty =
+        AvaloniaProperty.RegisterDirect<ServiceMapGraphControl, EdgeRoutingAlgorithmTypeEnum>(
+            nameof(EdgeRoutingAlgorithm), control => control.EdgeRoutingAlgorithm, (control, value) => control.EdgeRoutingAlgorithm = value);
+    public static readonly DirectProperty<ServiceMapGraphControl, ICommand?> ViewNodeCommandProperty =
+        AvaloniaProperty.RegisterDirect<ServiceMapGraphControl, ICommand?>(
+            nameof(ViewNodeCommand), control => control.ViewNodeCommand, (control, value) => control.ViewNodeCommand = value);
     private readonly GraphArea<ServiceMapVertex, ServiceMapEdge, CompoundGraph<ServiceMapVertex, ServiceMapEdge>> _area;
     private readonly GXLogicCore<ServiceMapVertex, ServiceMapEdge, CompoundGraph<ServiceMapVertex, ServiceMapEdge>> _logicCore;
     private readonly ZoomControl _zoomControl;
@@ -60,6 +56,10 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
     private readonly Dictionary<string, ServiceMapVertex> _vertices = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ServiceMapVertex> _groups = new(StringComparer.Ordinal);
     private readonly ServiceMapExternalLayout _externalLayout;
+    private ServiceMapGraph? _graph;
+    private LayoutAlgorithmTypeEnum _layoutAlgorithm = LayoutAlgorithmTypeEnum.CompoundFDP;
+    private EdgeRoutingAlgorithmTypeEnum _edgeRoutingAlgorithm = EdgeRoutingAlgorithmTypeEnum.None;
+    private ICommand? _viewNodeCommand;
     private ServiceMapGraph? _pendingGraph;
     private CancellationTokenSource? _bufferCancellation;
     private CancellationTokenSource? _layoutCancellation;
@@ -71,38 +71,73 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
     private bool _disposed;
     private bool _graphXDisposed;
 
-    /// <inheritdoc />
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    /// <summary>Gets or sets graph snapshot to render.</summary>
+    public ServiceMapGraph? Graph
     {
-        base.OnPropertyChanged(change);
-
-        if (change.Property == GraphProperty)
+        get => _graph;
+        set
         {
-            var value = Graph;
+            if (ReferenceEquals(_graph, value))
+                return;
+            var old = _graph;
+            _graph = value;
+            RaisePropertyChanged(GraphProperty, old, value);
             _pendingGraph = value;
             if (!_hasGeneratedGraph && value is not null)
             {
                 _bufferCancellation?.Cancel();
                 ApplySnapshot(value);
+                return;
             }
-            else
-            {
-                QueueBufferedUpdate();
-            }
+
+            QueueBufferedUpdate();
         }
-        else if (change.Property == LayoutAlgorithmProperty)
+    }
+
+    /// <summary>Gets or sets GraphX layout algorithm used to position service nodes.</summary>
+    public LayoutAlgorithmTypeEnum LayoutAlgorithm
+    {
+        get => _layoutAlgorithm;
+        set
         {
-            _externalLayout.Algorithm = LayoutAlgorithm;
+            if (_layoutAlgorithm == value)
+                return;
+            var old = _layoutAlgorithm;
+            _layoutAlgorithm = value;
+            _externalLayout.Algorithm = value;
+            RaisePropertyChanged(LayoutAlgorithmProperty, old, value);
             RequestRelayout();
         }
-        else if (change.Property == EdgeRoutingAlgorithmProperty)
+    }
+
+    /// <summary>Gets or sets GraphX edge-routing algorithm used to draw connections.</summary>
+    public EdgeRoutingAlgorithmTypeEnum EdgeRoutingAlgorithm
+    {
+        get => _edgeRoutingAlgorithm;
+        set
         {
-            _logicCore.DefaultEdgeRoutingAlgorithm = EdgeRoutingAlgorithm;
-            _logicCore.DefaultEdgeRoutingAlgorithmParams = CreateEdgeRoutingParameters(EdgeRoutingAlgorithm);
+            if (_edgeRoutingAlgorithm == value)
+                return;
+            var old = _edgeRoutingAlgorithm;
+            _edgeRoutingAlgorithm = value;
+            _logicCore.DefaultEdgeRoutingAlgorithm = value;
+            _logicCore.DefaultEdgeRoutingAlgorithmParams = CreateEdgeRoutingParameters(value);
+            RaisePropertyChanged(EdgeRoutingAlgorithmProperty, old, value);
             RequestRelayout();
         }
-        else if (change.Property == ViewNodeCommandProperty)
+    }
+
+    /// <summary>Gets or sets command invoked by a rendered node's View context action.</summary>
+    public ICommand? ViewNodeCommand
+    {
+        get => _viewNodeCommand;
+        set
         {
+            if (ReferenceEquals(_viewNodeCommand, value))
+                return;
+            var old = _viewNodeCommand;
+            _viewNodeCommand = value;
+            RaisePropertyChanged(ViewNodeCommandProperty, old, value);
             foreach (var pair in _area.VertexList)
                 pair.Value.ContextMenu = CreateNodeContextMenu(pair.Key);
         }
@@ -398,7 +433,7 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
             _zoomControl.Mode = ZoomControlModes.Custom;
             _area.ShowAllEdgesArrows(true);
             if (_layoutPending && _attached && !_disposed)
-                await Dispatcher.UIThread.InvokeAsync(() => ApplySnapshot(_pendingGraph), DispatcherPriority.Background, cancellationToken);
+                await Dispatcher.UIThread.InvokeAsync(() => ApplySnapshot(_pendingGraph), DispatcherPriority.Background);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         finally
@@ -626,7 +661,7 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
                 new MenuItem
                 {
                     Header = CiliumLanguageManager.Instance.ServiceMapGraphControl_View.CurrentValue()!,
-                    Command = ViewNodeCommand,
+                    Command = _viewNodeCommand,
                     CommandParameter = node,
                 }
             }
@@ -772,11 +807,11 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
             IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Point> computedPositions;
             if (Algorithm == LayoutAlgorithmTypeEnum.CompoundFDP)
             {
-                computedPositions = ComputeCompoundLayout(sizes, initialPositions, cancellationToken);
+                computedPositions = ComputeCompoundLayout(cancellationToken, sizes, initialPositions);
             }
             else
             {
-                computedPositions = ComputeGroupedLayout(vertices, sizes, cancellationToken);
+                computedPositions = ComputeGroupedLayout(cancellationToken, vertices, sizes);
             }
 
             _positions.Clear();
@@ -790,9 +825,9 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
         }
 
         private IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Point> ComputeCompoundLayout(
+            CancellationToken cancellationToken,
             IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Size> sizes,
-            IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Point> initialPositions,
-            CancellationToken cancellationToken)
+            IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Point> initialPositions)
         {
             var borders = Graph.Vertices.ToDictionary(
                 static vertex => vertex,
@@ -819,9 +854,9 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
         }
 
         private IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Point> ComputeGroupedLayout(
+            CancellationToken cancellationToken,
             ServiceMapVertex[] vertices,
-            IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Size> sizes,
-            CancellationToken cancellationToken)
+            IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Size> sizes)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var groupKeys = vertices
@@ -896,15 +931,15 @@ public sealed partial class ServiceMapGraphControl : UserControl, IDisposable, I
             };
             groupedLayout.Compute(cancellationToken);
 
-            return ArrangeGroups(groupedLayout.VertexPositions, groupKeys, groupMembers, sizes, cancellationToken);
+            return ArrangeGroups(cancellationToken, groupedLayout.VertexPositions, groupKeys, groupMembers, sizes);
         }
 
         private IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Point> ArrangeGroups(
+            CancellationToken cancellationToken,
             IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Point> groupPositions,
             string[] groupKeys,
             IReadOnlyDictionary<string, ServiceMapVertex[]> groupMembers,
-            IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Size> sizes,
-            CancellationToken cancellationToken)
+            IDictionary<ServiceMapVertex, Westermo.GraphX.Measure.Size> sizes)
         {
             var groupBounds = new Dictionary<string, Westermo.GraphX.Measure.Rect>(StringComparer.Ordinal);
             for (var groupIndex = 0; groupIndex < groupKeys.Length; groupIndex++)

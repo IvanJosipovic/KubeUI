@@ -84,6 +84,11 @@ public sealed class SettingsView() : KubeUIView<SettingsViewModel>
                         CreateHeading(AppLanguageManager.Instance.SettingsView_FeaturesHeading.CurrentValue()!),
                         CreateToggleRow(
                             vm,
+                            AppLanguageManager.Instance.SettingsView_HelmFeature_ToolTip.CurrentValue()!,
+                            AppLanguageManager.Instance.SettingsView_HelmFeature_Label.CurrentValue()!,
+                            x => x.SettingsService.Settings.PreviewFeatures.Helm),
+                        CreateToggleRow(
+                            vm,
                             AppLanguageManager.Instance.SettingsView_HubbleFeature_ToolTip.CurrentValue()!,
                             AppLanguageManager.Instance.SettingsView_HubbleFeature_Label.CurrentValue()!,
                             x => x.SettingsService.Settings.PreviewFeatures.Hubble),
@@ -91,12 +96,7 @@ public sealed class SettingsView() : KubeUIView<SettingsViewModel>
                             vm,
                             AppLanguageManager.Instance.SettingsView_DisableJsonSerializationReflection_ToolTip.CurrentValue()!,
                             AppLanguageManager.Instance.SettingsView_DisableJsonSerializationReflection_Label.CurrentValue()!,
-                            x => x.SettingsService.Settings.PreviewFeatures.DisableJsonSerializationReflection),
-                        CreateToggleRow(
-                            vm,
-                            AppLanguageManager.Instance.SettingsView_DisableYamlSerializationReflection_ToolTip.CurrentValue()!,
-                            AppLanguageManager.Instance.SettingsView_DisableYamlSerializationReflection_Label.CurrentValue()!,
-                            x => x.SettingsService.Settings.PreviewFeatures.DisableYamlSerializationReflection)));
+                            x => x.SettingsService.Settings.PreviewFeatures.DisableJsonSerializationReflection)));
     }
 
     private static Border CreateHeading(string text)

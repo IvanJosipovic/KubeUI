@@ -6,15 +6,13 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using KubeUI.App.Shell.Main;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
 using DynamicData;
 using k8s.Models;
-using KubeUI.App.Services.Settings;
 using KubeUI.App.Shell.Documents.About;
-using KubeUI.App.Shell.Main;
-using KubeUI.App.Tests.Infra;
 using Shouldly;
 using SvcSystems.Avalonia.DynamicTableView;
 

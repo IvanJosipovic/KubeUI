@@ -1,4 +1,3 @@
-using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Dock.Model.Core;
@@ -20,9 +19,12 @@ namespace KubeUI.Features.Helm.Tests.Repositories;
 
 public sealed class HelmRepositoriesViewModelTests : IDisposable
 {
-    private readonly KubernetesYamlSerializer _yamlSerializer = new(allowReflection: true);
+    private readonly ServiceProvider _serializationServices = new ServiceCollection()
+        .AddKubeUIKubernetesServices(jsonAllowReflection: false)
+        .BuildServiceProvider();
+    private IKubernetesYamlSerializer _yamlSerializer => _serializationServices.GetRequiredService<IKubernetesYamlSerializer>();
 
-    public void Dispose() => _yamlSerializer.Dispose();
+    public void Dispose() => _serializationServices.Dispose();
 
     [AvaloniaFact]
     public async Task Repository_header_matches_release_header_spacing_count_and_action_alignment()
@@ -61,7 +63,7 @@ public sealed class HelmRepositoriesViewModelTests : IDisposable
             var leading = repositoryHeader.Leading.ShouldBeOfType<Button>();
             leading.Command.ShouldBeSameAs(repositories.NewRepositoryCommand);
             var count = repositoryHeader.Middle.ShouldBeOfType<Label>();
-            count.Content.ShouldBe(string.Format(CultureInfo.InvariantCulture, HelmLanguageManager.Instance.HelmRepositoriesView_ItemsFormat.CurrentValue()!, 1));
+            count.Content.ShouldBe(string.Format(HelmLanguageManager.Instance.HelmRepositoriesView_ItemsFormat.CurrentValue()!, 1));
             var leadingPosition = leading.TranslatePoint(default, repositoryHeader)!.Value;
             leadingPosition.X.ShouldBe(2);
             var countPosition = count.TranslatePoint(default, repositoryHeader)!.Value;
@@ -78,7 +80,7 @@ public sealed class HelmRepositoriesViewModelTests : IDisposable
             helm.Setup(service => service.ListRepositoriesAsync(It.IsAny<HelmConnection>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
             await repositories.RefreshCommand.ExecuteAsync(null).WaitAsync(TestContext.Current.CancellationToken);
-            count.Content.ShouldBe(string.Format(CultureInfo.InvariantCulture, HelmLanguageManager.Instance.HelmRepositoriesView_ItemsFormat.CurrentValue()!, 0));
+            count.Content.ShouldBe(string.Format(HelmLanguageManager.Instance.HelmRepositoriesView_ItemsFormat.CurrentValue()!, 0));
         }
         finally
         {

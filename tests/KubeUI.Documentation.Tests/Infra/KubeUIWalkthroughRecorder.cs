@@ -9,6 +9,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -42,7 +43,6 @@ using KubeUI.Testing.Kubernetes.Bootstrap;
 using KubeUI.Testing.Kubernetes.Scenarios;
 using Microsoft.Extensions.DependencyInjection;
 using SvcSystems.Avalonia.DynamicTableView;
-using SVCSystems.Avalonia.CSharpUI;
 using Westermo.GraphX.Controls.Controls;
 
 namespace KubeUI.Documentation.Tests.Infra;
@@ -139,10 +139,8 @@ internal static class KubeUIWalkthroughRecorder
             .SingleOrDefault(setter => setter.Property == WindowDrawnDecorations.TemplateProperty)
             ?.Value as ITemplate
             ?? throw new InvalidOperationException("The recording window decorations template was not found.");
-        var built = template.Build()
-            ?? throw new InvalidOperationException("The recording window decorations template produced no result.");
-        var result = (TemplateResult<WindowDrawnDecorationsContent>)built;
-        return result.Result?.Overlay
+        var result = (TemplateResult<WindowDrawnDecorationsContent>)template.Build();
+        return result.Result.Overlay
             ?? throw new InvalidOperationException("The recording window decorations template has no overlay.");
     }
 
@@ -1425,13 +1423,11 @@ internal static class KubeUIWalkthroughRecorder
         if (action.Target == "helm-chart-search" && action.Kind == WalkthroughActionKind.SetText)
         {
             var chartsView = await WaitForControlAsync<HelmChartsView>(root, view => view.IsVisible);
-            var chartsViewModel = chartsView.ViewModel
-                ?? throw new InvalidOperationException("The Helm charts view has no view model.");
             return (chartsView.GetVisualDescendants().OfType<TextBox>().First(textBox =>
                     textBox.DataContext is HelmChartsViewModel),
                 async () =>
                 {
-                    chartsViewModel.SearchText = action.Value!;
+                    chartsView.ViewModel.SearchText = action.Value!;
                     await WaitForConditionAsync(() => root.GetVisualDescendants().OfType<TableViewRow>()
                         .Any(row => row.IsVisible
                             && row.DataContext is HelmChartSearchResult chart
@@ -1486,15 +1482,12 @@ internal static class KubeUIWalkthroughRecorder
                 return (GetHelmValuesEditor(root), null);
             case "helm-editor-preview":
                 var previewView = await WaitForControlAsync<HelmReleaseEditorView>(root, view => view.IsVisible);
-                var previewViewModel = previewView.ViewModel
-                    ?? throw new InvalidOperationException("The Helm release editor view has no view model.");
-                return (FindCommandButton(previewView, previewViewModel.PreviewCommand), action.ReadyWhen is { } previewReady
+                return (FindCommandButton(previewView, previewView.ViewModel.PreviewCommand), action.ReadyWhen is { } previewReady
                     ? () => WaitForConditionAsync(() => previewReady(root))
                     : null);
             case "helm-editor-save":
                 var saveEditor = await WaitForControlAsync<HelmReleaseEditorView>(root, view => view.IsVisible);
-                var saveViewModel = saveEditor.ViewModel
-                    ?? throw new InvalidOperationException("The Helm release editor view has no view model.");
+                var saveViewModel = saveEditor.ViewModel;
                 return (FindCommandButton(saveEditor, saveViewModel.SaveCommand), () => WaitForConditionAsync(
                     () => GetDocumentDock(root).VisibleDockables?.Contains(saveViewModel) != true));
             case "context-menu-item":
@@ -1566,7 +1559,7 @@ internal static class KubeUIWalkthroughRecorder
             var helmDataControls = string.Join(", ", root.GetVisualDescendants().OfType<Control>()
                 .Where(static candidate => candidate.IsVisible && candidate.DataContext is HelmRepository or HelmChartSearchResult or HelmRelease)
                 .Select(static candidate => $"{candidate.GetType().Name}:{candidate.DataContext?.GetType().Name}:{candidate.Bounds.Width:0}x{candidate.Bounds.Height:0}"));
-            var activeDocument = mainView?.ViewModel?.Factory.GetDockable<IDocumentDock>("Documents")?.ActiveDockable;
+            var activeDocument = mainView?.ViewModel.Factory.GetDockable<IDocumentDock>("Documents")?.ActiveDockable;
             var details = activeDocument is HelmRepositoriesViewModel repositories
                 ? $" ItemCount={repositories.ItemCount}; status='{repositories.Status}'."
                 : string.Empty;
@@ -1604,7 +1597,7 @@ internal static class KubeUIWalkthroughRecorder
     {
         var mainView = root as MainView ?? root.GetVisualDescendants().OfType<MainView>().FirstOrDefault()
             ?? throw new InvalidOperationException("The main view was not found.");
-        return mainView.ViewModel?.Factory.GetDockable<IDocumentDock>("Documents")
+        return mainView.ViewModel.Factory.GetDockable<IDocumentDock>("Documents")
             ?? throw new InvalidOperationException("The document dock was not found.");
     }
 
@@ -1622,9 +1615,7 @@ internal static class KubeUIWalkthroughRecorder
             .LastOrDefault()
             ?? throw new InvalidOperationException("The Helm release editor tab was not found.");
         var mainView = root as MainView ?? root.GetVisualDescendants().OfType<MainView>().First();
-        var mainViewModel = mainView.ViewModel
-            ?? throw new InvalidOperationException("The main view has no view model.");
-        mainViewModel.Factory.SetActiveDockable(editorViewModel);
+        mainView.ViewModel.Factory.SetActiveDockable(editorViewModel);
         await WaitForControlAsync<HelmReleaseEditorView>(root, view => view.IsVisible && view.ViewModel == editorViewModel);
         var editor = await WaitForControlAsync<TextEditor>(root, control => control.Name == "ValuesYamlEditor" && control.IsVisible);
         var destination = editor.TranslatePoint(new Point(editor.Bounds.Width / 2, editor.Bounds.Height / 2), window)

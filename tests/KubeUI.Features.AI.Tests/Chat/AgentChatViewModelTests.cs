@@ -46,7 +46,7 @@ public sealed class AgentChatViewModelTests
         logger.Verify(log => log.Log(
             LogLevel.Error,
             It.IsAny<EventId>(),
-            It.Is<It.IsAnyType>((state, _) => state!.ToString() != null && state.ToString()!.Contains("agent test", StringComparison.Ordinal)),
+            It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains("agent test", StringComparison.Ordinal)),
             exception,
             It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
         await vm.DisposeAsync();
@@ -129,7 +129,7 @@ public sealed class AgentChatViewModelTests
             {
                 ToolCallId = "call-1",
                 Title = "kubernetes.get",
-                RawInput = JsonElement.Parse("""{"namespace":"default"}""")
+                RawInput = JsonDocument.Parse("""{"namespace":"default"}""").RootElement
             })),
             TurnCompleted()
         ]);

@@ -13,7 +13,7 @@
     <Using Include="Avalonia.Data" />
     <Using Include="Avalonia.Interactivity" />
     <Using Include="Avalonia.Layout" />
-    <Using Include="SVCSystems.Avalonia.CSharpUI" />
+    <Using Include="Avalonia.Markup.Declarative" />
     <Using Include="Avalonia.Media" />
     <Using Include="Avalonia.Styling" />
     <Using Include="Avalonia.Threading" />
@@ -48,7 +48,6 @@
     <Using Include="System.Collections" />
     <Using Include="System.ComponentModel" />
     <Using Include="SvcSystems.Avalonia.DynamicTableView" />
-    <Using Include="YamlDotNet.RepresentationModel" />
   </ItemGroup>
 
   <ItemGroup>
@@ -72,7 +71,7 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Irihi.Lingua" />
     <PackageReference Include="Avalonia.AvaloniaEdit" />
-    <PackageReference Include="SVCSystems.Avalonia.CSharpUI" />
+    <PackageReference Include="Avalonia.Markup.Declarative" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Dock.Model.Mvvm" />
     <PackageReference Include="DynamicData" />

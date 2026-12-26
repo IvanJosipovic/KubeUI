@@ -33,6 +33,7 @@
     
     <!-- UI Controls -->
     <PackageVersion Include="FluentAvaloniaUI" Version="3.1.0" />
+    <PackageVersion Include="Avalonia.Markup.Declarative" Version="12.2.0" />
     <PackageVersion Include="Svg.Controls.Skia.Avalonia" Version="12.2.0.2" />
     <PackageVersion Include="SvcSystems.Avalonia.DynamicTableView" Version="1.0.0-alpha.25" />
     <PackageVersion Include="SvcSystems.UI.Terminal" Version="2.3.8" />
@@ -60,6 +61,7 @@
     
     <!-- YAML/Serialization -->
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
+    <PackageVersion Include="SVCSystems.Text.Json.Yaml" Version="1.0.0-alpha.3" />
     <PackageVersion Include="YamlDotNet.System.Text.Json" Version="2.0.2" />
     <PackageVersion Include="Vecc.YamlDotNet.Analyzers.StaticGenerator" Version="18.1.2" />
     <PackageVersion Include="JsonPathLINQ" Version="1.0.0-alpha.17" />
@@ -106,6 +108,7 @@
     <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
     <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <PackageVersion Include="NReco.Logging.File" Version="1.4.0" />
+    <PackageVersion Include="Declarative.Avalonia.AgentTools" Version="12.2.0" />
     <PackageVersion Include="CliWrap" Version="3.12.0" />
     
     <!-- Testing -->

@@ -1,4 +1,3 @@
-using k8s.Models;
 using KubeUI.Features.Cilium.Hubble;
 using KubeUI.Kubernetes;
 using KubeUI.Testing.Kubernetes.Bootstrap;
@@ -51,45 +50,12 @@ public sealed class HubbleConnectionTests
         cluster.Runtime.Connected.ShouldBeFalse();
     }
 
-    [Fact]
-    public async Task Late_flow_subscription_after_disposal_completes_without_error()
-    {
-        await using var cluster = await CreateNamedRuntimeAsync(
-        [
-            new V1Service
-            {
-                Metadata = new V1ObjectMeta
-                {
-                    Name = "hubble-relay",
-                    NamespaceProperty = "kube-system",
-                },
-                Spec = new V1ServiceSpec
-                {
-                    Ports = [new V1ServicePort { Port = 4245 }],
-                },
-            },
-        ]);
-        await cluster.Runtime.Connect();
-        await using var connection = new HubbleConnection(cluster.Runtime, NullLogger<HubbleConnection>.Instance);
-        await connection.StartAsync(TestContext.Current.CancellationToken);
-        var flows = connection.Flows;
-        await connection.DisposeAsync();
-
-        var terminal = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = flows.Subscribe(
-            _ => { },
-            exception => terminal.TrySetResult(exception),
-            () => terminal.TrySetResult(null));
-
-        (await terminal.Task.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken)).ShouldBeNull();
-    }
-
-    private static async Task<NamedRuntime> CreateNamedRuntimeAsync(IEnumerable<V1Service>? resources = null)
+    private static async Task<NamedRuntime> CreateNamedRuntimeAsync()
     {
         var generator = new TestClusterGenerator();
         try
         {
-            var config = TestClusterConfig.Fake(resources);
+            var config = TestClusterConfig.Fake();
             config.Name = "dev";
             var cluster = await generator.CreateAsync(config, TestContext.Current.CancellationToken);
             return new NamedRuntime(cluster.Cluster, generator);

@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Http.Resilience;
-using Microsoft.Extensions.Logging.Abstractions;
 using Polly;
 
 namespace KubeUI.Kubernetes;
@@ -7,8 +6,7 @@ namespace KubeUI.Kubernetes;
 internal sealed class PrometheusMetricQueries(
     ILogger logger,
     IPrometheusQueryClient queryClient,
-    TimeProvider timeProvider,
-    ILoggerFactory? loggerFactory = null)
+    TimeProvider timeProvider)
 {
     private static readonly TimeSpan s_retryBaseDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan s_requestTimeout = TimeSpan.FromSeconds(15);
@@ -28,7 +26,6 @@ internal sealed class PrometheusMetricQueries(
         ShouldHandle = static args => ValueTask.FromResult(ShouldRetry(args.Outcome.Exception)),
     })
     .AddTimeout(new Polly.Timeout.TimeoutStrategyOptions { Timeout = s_requestTimeout })
-    .ConfigureTelemetry(loggerFactory ?? NullLoggerFactory.Instance)
     .Build();
     private readonly Lock _sync = new();
     private readonly Dictionary<string, CachedSeries> _queryCache = new(StringComparer.Ordinal);
@@ -176,12 +173,7 @@ internal sealed class PrometheusMetricQueries(
     private async Task<SeriesLoadResult> QuerySeriesAsync(Cluster cluster, ResolvedPrometheusEndpoint endpoint, IPrometheusProvider provider, MetricQueryDefinition definition, MetricCategory category, DateTimeOffset start, DateTimeOffset end, int stepSeconds, int frames, CancellationToken cancellationToken)
     {
         var query = provider.BuildQuery(category, definition.Name, definition.Options);
-        // Avoid allocating the logging args array when debug logging is disabled.
-        if (logger.IsEnabled(LogLevel.Debug))
-        {
-            logger.LogDebug("Requesting Prometheus metric {Metric} for cluster {Cluster} over {Start:u} to {End:u} at {StepSeconds}s step.", definition.Name, cluster.Name, start, end, stepSeconds);
-        }
-
+        logger.LogDebug("Requesting Prometheus metric {Metric} for cluster {Cluster} over {Start:u} to {End:u} at {StepSeconds}s step.", definition.Name, cluster.Name, start, end, stepSeconds);
         var response = await ExecuteAsync(cluster, endpoint, provider, query, start, end, stepSeconds, cancellationToken).ConfigureAwait(false);
         if (response == null || !string.Equals(response.Status, "success", StringComparison.Ordinal))
         {
@@ -191,14 +183,7 @@ internal sealed class PrometheusMetricQueries(
         }
         var series = NormalizeResultSet(definition.Name, response, frames, stepSeconds);
         if (series.Count == 0)
-        {
-            // Avoid allocating the logging args array when debug logging is disabled.
-            if (logger.IsEnabled(LogLevel.Debug))
-            {
-                logger.LogDebug("Prometheus returned no series for metric {Metric} on cluster {Cluster}.", definition.Name, cluster.Name);
-            }
-        }
-
+            logger.LogDebug("Prometheus returned no series for metric {Metric} on cluster {Cluster}.", definition.Name, cluster.Name);
         return new SeriesLoadResult(series, false);
     }
 

@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using k8s;
 using k8s.Models;
-using KubernetesClient.Informer.Client;
 using KubeUI.App.Shell.Navigation;
 using KubeUI.Features.Resources;
 using KubeUI.Features.Resources.Common;
@@ -45,22 +44,11 @@ public class V1CustomResourceDefinitionConfigTests
     public async Task generic_resource_list_initializes_with_its_resource_kind()
     {
         var services = Application.Current.GetTestServices();
-        var crd = TestCustomResourceDefinitionFactory.Create("example.com", "examples", "someString");
-        var cluster = await Application.Current.CreateClusterAsync(config => config.InitialResources = [crd]);
-
-        // The CRD is part of the fake cluster's state, so the workspace creates its own config.
-        // Use that instance instead of registering a second config for the same kind.
-        var expectedKind = new GroupApiVersionKind(
-            crd.Spec.Group,
-            crd.Spec.Versions[0].Name,
-            crd.Spec.Names.Kind,
-            crd.Spec.Names.Plural);
-        var config = await TestWait.UntilValueAsync(
-            () => cluster.GetResourceConfigs().OfType<CustomResourceConfig>()
-                .FirstOrDefault(value => value.Kind.Equals(expectedKind)),
-            5000,
-            TestContext.Current.CancellationToken);
-        config.ShouldNotBeNull();
+        var cluster = await Application.Current.CreateClusterAsync();
+        var config = ActivatorUtilities.CreateInstance<CustomResourceConfig>(services);
+        config.Initialize(cluster);
+        config.Configure(TestCustomResourceDefinitionFactory.Create("example.com", "examples", "someString"));
+        cluster.AddResourceConfigForTest(config);
         cluster.Runtime.ModelCatalog.RegisterCustomResourceDefinition(config.Kind);
 
         var vm = services.GetRequiredService<ResourceListViewModel<GenericKubernetesObject>>();
@@ -190,7 +178,7 @@ public class V1CustomResourceDefinitionConfigTests
         protected override GenericKubernetesObject CreateInitialResourceTemplate()
             => string.IsNullOrWhiteSpace(template)
                 ? new GenericKubernetesObject()
-                : Kubernetes.Serialization.KubernetesYaml.Deserialize<GenericKubernetesObject>(template);
+                : serviceProvider.GetRequiredService<IKubernetesYamlSerializer>().Deserialize<GenericKubernetesObject>(template);
 
         protected override IEnumerable<MenuItemViewModel> CreateCustomMenuItems(IEnumerable<GenericKubernetesObject>? selectedItems)
             => configurePresentation ? [new MenuItemViewModel { Title = "Configured action" }] : [];
@@ -447,26 +435,6 @@ public class V1CustomResourceDefinitionConfigTests
         };
 
         Should.Throw<InvalidOperationException>(() => config.Configure(invalidCrd));
-    }
-
-    [AvaloniaFact]
-    public void version_column_tolerates_crd_without_storage_version()
-    {
-        var services = Application.Current.GetTestServices();
-        var config = ActivatorUtilities.CreateInstance<V1CustomResourceDefinitionConfig>(services);
-        var crd = new V1CustomResourceDefinition
-        {
-            Spec = new V1CustomResourceDefinitionSpec
-            {
-                Group = "example.com",
-                Names = new V1CustomResourceDefinitionNames { Kind = "Example", Plural = "examples" },
-                Versions = [new V1CustomResourceDefinitionVersion { Name = "v1", Served = true, Storage = false }],
-            },
-        };
-
-        var column = config.Columns().Single(item => item.Key == "version");
-
-        column.DisplayValue(crd).ShouldBe("v1");
     }
 
     [AvaloniaFact]

@@ -12,7 +12,7 @@ internal sealed class ApplicationShutdownCoordinator(
 {
     private int _shutdownRequested;
 
-    public void RequestShutdown(Action detachKubernetesErrorHandler, bool flushTelemetry = true)
+    public void RequestShutdown(Action detachKubernetesErrorHandler)
     {
         ArgumentNullException.ThrowIfNull(detachKubernetesErrorHandler);
 
@@ -22,11 +22,7 @@ internal sealed class ApplicationShutdownCoordinator(
         }
 
         detachKubernetesErrorHandler();
-        if (flushTelemetry)
-        {
-            telemetryFlusher.TryFlush();
-        }
-
+        telemetryFlusher.TryFlush();
         hostApplicationLifetime.StopApplication();
     }
 }

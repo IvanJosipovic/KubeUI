@@ -29,14 +29,7 @@ public sealed class YamlFoldingBehavior : Behavior<TextEditor>
         AssociatedObject.AttachedToVisualTree += AttachedToVisualTree;
 
         _foldingManager = FoldingManager.Install(AssociatedObject.TextArea);
-        var defaultMargin = AssociatedObject.TextArea.LeftMargins.OfType<FoldingMargin>().LastOrDefault();
-        if (defaultMargin is null)
-        {
-            FoldingManager.Uninstall(_foldingManager);
-            _foldingManager = null;
-            return;
-        }
-
+        var defaultMargin = AssociatedObject.TextArea.LeftMargins.OfType<FoldingMargin>().Single();
         _foldingMargin = new LeakSafeFoldingMargin { FoldingManager = defaultMargin.FoldingManager };
         var marginIndex = AssociatedObject.TextArea.LeftMargins.IndexOf(defaultMargin);
         AssociatedObject.TextArea.LeftMargins.RemoveAt(marginIndex);

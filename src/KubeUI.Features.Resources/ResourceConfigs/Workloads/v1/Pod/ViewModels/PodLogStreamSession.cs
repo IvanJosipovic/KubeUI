@@ -349,7 +349,7 @@ internal sealed class PodLogStreamSession : IDisposable
 
                 var isLastReader = CompleteReader();
                 if (((streamEnded && appendedOutput) || transientReadFailure)
-                    && ShouldReconnectAfterStreamEnd(reader, option, resolution.Pod, isLastReader, cancellationToken))
+                    && ShouldReconnectAfterStreamEnd(reader, option, resolution.Pod, cancellationToken, isLastReader))
                 {
                     ScheduleReconnect();
                 }
@@ -373,8 +373,8 @@ internal sealed class PodLogStreamSession : IDisposable
         StreamReader reader,
         PodLogReadOptions option,
         V1Pod resolvedPod,
-        bool isLastReader,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isLastReader)
     {
         return option.Follow
             && !option.Previous

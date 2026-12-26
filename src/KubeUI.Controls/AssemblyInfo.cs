@@ -1,4 +1,4 @@
-using SVCSystems.Avalonia.CSharpUI;
+using Avalonia.Markup.Declarative;
 
-
-[assembly: GeneratePublicMarkupExtensions]
+[assembly: GenerateMarkupExtensionsForAvalonia(false)]
+[assembly: GenerateMarkupExtensionsForAssembly(typeof(Avalonia.Svg.Skia.SvgImage), true)]

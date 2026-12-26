@@ -33,11 +33,7 @@ public class ViewLocatorBenchmarks : IDisposable
     [GlobalCleanup]
     public void Cleanup() => Dispose();
 
-    public void Dispose()
-    {
-        _app?.Dispose();
-        GC.SuppressFinalize(this);
-    }
+    public void Dispose() => _app?.Dispose();
 
     [Benchmark]
     public int ScanGeneratedFactories()

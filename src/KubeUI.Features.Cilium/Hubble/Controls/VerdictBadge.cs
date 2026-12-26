@@ -1,15 +1,21 @@
 using Avalonia;
+using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using KubeUI.Controls.Styles;
 using KubeUI.Features.Cilium.Hubble;
-using SVCSystems.Avalonia.CSharpUI;
 
 namespace KubeUI.Features.Cilium.Hubble.Controls;
 
-public sealed partial class VerdictBadge : Border
+public sealed class VerdictBadge : Border
 {
-    [GeneratedStyledProperty]
-    public partial FlowVerdict Verdict { get; set; }
+    public static readonly StyledProperty<FlowVerdict> VerdictProperty =
+        AvaloniaProperty.Register<VerdictBadge, FlowVerdict>(nameof(Verdict));
+
+    public FlowVerdict Verdict
+    {
+        get => GetValue(VerdictProperty);
+        set => SetValue(VerdictProperty, value);
+    }
 
     public VerdictBadge()
     {

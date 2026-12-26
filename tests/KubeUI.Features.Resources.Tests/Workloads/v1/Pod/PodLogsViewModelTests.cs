@@ -4812,7 +4812,7 @@ public sealed class PodLogsViewModelTests
         // This fake stream always completes reads synchronously (a cached result or a fault),
         // so blocking the synchronous Stream.Read path via a Task is safe here.
         public override int Read(byte[] destination, int offset, int count)
-            => ReadAsync(destination.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+            => ReadAsync(destination.AsMemory(offset, count)).GetAwaiter().GetResult();
 
         public override ValueTask<int> ReadAsync(Memory<byte> destination, CancellationToken cancellationToken = default)
         {

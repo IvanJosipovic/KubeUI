@@ -902,12 +902,11 @@ public class NavigationViewModelTests
         settingsDocument.Cluster.ShouldBe(workspace);
         workspace.Runtime.Status.ShouldBe(ClusterStatus.Errored);
 
-        var dialogSettings = (Application.Current as TestApp)?.ContentDialogSettings;
-        dialogSettings.ShouldNotBeNull();
-        dialogSettings.Title.ShouldBe(ClustersLanguageManager.Instance.ClusterSettingsViewModel_Missing_Namespace_Permission_Title.CurrentValue());
-        dialogSettings.Content.ShouldBe(ClustersLanguageManager.Instance.ClusterSettingsViewModel_Missing_Namespace_Permission_Content.CurrentValue());
-        dialogSettings.PrimaryButtonText.ShouldBe(ClustersLanguageManager.Instance.ClusterSettingsViewModel_Missing_Namespace_Permission_Primary.CurrentValue());
-        dialogSettings.DefaultButton.ShouldBe(FAContentDialogButton.Primary);
+        (Application.Current as TestApp)?.ContentDialogSettings.ShouldNotBeNull();
+        (Application.Current as TestApp)?.ContentDialogSettings.Title.ShouldBe(ClustersLanguageManager.Instance.ClusterSettingsViewModel_Missing_Namespace_Permission_Title.CurrentValue());
+        (Application.Current as TestApp)?.ContentDialogSettings.Content.ShouldBe(ClustersLanguageManager.Instance.ClusterSettingsViewModel_Missing_Namespace_Permission_Content.CurrentValue());
+        (Application.Current as TestApp)?.ContentDialogSettings.PrimaryButtonText.ShouldBe(ClustersLanguageManager.Instance.ClusterSettingsViewModel_Missing_Namespace_Permission_Primary.CurrentValue());
+        (Application.Current as TestApp)?.ContentDialogSettings.DefaultButton.ShouldBe(FAContentDialogButton.Primary);
     }
 
     [AvaloniaFact]

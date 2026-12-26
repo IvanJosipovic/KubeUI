@@ -283,8 +283,7 @@ public sealed class McpToolsTests
             .ReturnsAsync(new McpEventPage([kubernetesEvent], null));
         var tools = CreateTools(session);
 
-        var result = await tools.ListEvents("dev", "default",
-            cancellationToken: TestContext.Current.CancellationToken);
+        var result = await tools.ListEvents("dev", "default");
         var json = JsonSerializer.Serialize(result, McpToolJsonSerializationContext.CreateSerializerOptions());
 
         json.ShouldContain("\"reason\":\"FailedScheduling\"");

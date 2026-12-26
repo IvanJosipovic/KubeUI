@@ -9,6 +9,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Svg.Skia;
@@ -17,7 +18,6 @@ using Avalonia.VisualTree;
 using KubeUI.App.Infrastructure;
 using KubeUI.App.Shell.Main;
 using Shouldly;
-using SVCSystems.Avalonia.CSharpUI;
 
 namespace KubeUI.App.Tests.App.Shell;
 
@@ -73,8 +73,7 @@ public sealed class MainWindowTests
             var template = window.WindowDecorationsTheme!.Setters.OfType<Setter>()
                 .Single(setter => setter.Property == WindowDrawnDecorations.TemplateProperty)
                 .Value.ShouldBeAssignableTo<IWindowDrawnDecorationsTemplate>();
-            template.ShouldNotBeNull();
-            var result = ((ITemplate)template).Build().ShouldBeOfType<TemplateResult<WindowDrawnDecorationsContent>>();
+            var result = ((TemplateResult<WindowDrawnDecorationsContent>)((ITemplate)template).Build());
             foreach (var name in new[] { "PART_MinimizeButton", "PART_MaximizeButton", "PART_CloseButton" })
             {
                 var button = result.NameScope.Find<Button>(name).ShouldNotBeNull();
@@ -104,8 +103,7 @@ public sealed class MainWindowTests
             var template = window.WindowDecorationsTheme!.Setters.OfType<Setter>()
                 .Single(setter => setter.Property == WindowDrawnDecorations.TemplateProperty)
                 .Value.ShouldBeAssignableTo<IWindowDrawnDecorationsTemplate>();
-            template.ShouldNotBeNull();
-            var result = ((ITemplate)template).Build().ShouldBeOfType<TemplateResult<WindowDrawnDecorationsContent>>();
+            var result = (TemplateResult<WindowDrawnDecorationsContent>)((ITemplate)template).Build();
             var button = result.NameScope.Find<Button>("PART_MaximizeButton").ShouldNotBeNull();
             var path = ((Viewbox)button.Content!).Child.ShouldBeOfType<Avalonia.Controls.Shapes.Path>();
             var normal = path.Data.ShouldNotBeNull();
@@ -132,10 +130,8 @@ public sealed class MainWindowTests
             var template = window.WindowDecorationsTheme!.Setters.OfType<Setter>()
                 .Single(setter => setter.Property == WindowDrawnDecorations.TemplateProperty)
                 .Value.ShouldBeAssignableTo<IWindowDrawnDecorationsTemplate>();
-            template.ShouldNotBeNull();
-            var result = ((ITemplate)template).Build().ShouldBeOfType<TemplateResult<WindowDrawnDecorationsContent>>();
-            var overlay = result.Result.Overlay.ShouldBeAssignableTo<Control>();
-            overlay.ShouldNotBeNull();
+            var overlay = ((TemplateResult<WindowDrawnDecorationsContent>)((ITemplate)template).Build())
+                .Result.Overlay.ShouldBeAssignableTo<Control>();
             overlay.Height = 30;
             var layer = new Grid().Children(overlay);
             layer.Measure(new Size(800, 600));
@@ -161,10 +157,8 @@ public sealed class MainWindowTests
             var template = window.WindowDecorationsTheme!.Setters.OfType<Setter>()
                 .Single(setter => setter.Property == WindowDrawnDecorations.TemplateProperty)
                 .Value.ShouldBeAssignableTo<IWindowDrawnDecorationsTemplate>();
-            template.ShouldNotBeNull();
-            var result = ((ITemplate)template).Build().ShouldBeOfType<TemplateResult<WindowDrawnDecorationsContent>>();
-            var overlay = result.Result.Overlay.ShouldBeAssignableTo<Panel>();
-            overlay.ShouldNotBeNull();
+            var overlay = ((TemplateResult<WindowDrawnDecorationsContent>)((ITemplate)template).Build())
+                .Result.Overlay.ShouldBeAssignableTo<Panel>();
             WindowDecorationProperties.GetElementRole(overlay).ShouldBe(WindowDecorationsElementRole.TitleBar);
             overlay.Background.ShouldNotBeNull();
         }
@@ -189,8 +183,7 @@ public sealed class MainWindowTests
                 .Single(setter => setter.Property == WindowDrawnDecorations.TemplateProperty)
                 .Value
                 .ShouldBeAssignableTo<IWindowDrawnDecorationsTemplate>();
-            template.ShouldNotBeNull();
-            var result = ((ITemplate)template).Build().ShouldBeOfType<TemplateResult<WindowDrawnDecorationsContent>>();
+            var result = (TemplateResult<WindowDrawnDecorationsContent>)((ITemplate)template).Build();
             var overlay = result.Result.Overlay.ShouldNotBeNull();
             var titleBar = overlay is Panel { Name: "PART_TitleBar" } rootTitleBar
                 ? rootTitleBar
@@ -202,7 +195,7 @@ public sealed class MainWindowTests
                 .Single(text => text.Text == AppLanguageManager.Instance.MainWindow_Title.CurrentValue()!);
             title.TextAlignment.ShouldBe(TextAlignment.Center);
             title.Margin.ShouldBe(new Thickness(0));
-            WindowDecorationProperties.GetElementRole(title.Parent.ShouldBeAssignableTo<Visual>().ShouldNotBeNull())
+            WindowDecorationProperties.GetElementRole(title.Parent.ShouldBeAssignableTo<Visual>())
                 .ShouldBe(WindowDecorationsElementRole.TitleBar);
 
             var applicationIcon = overlay.GetVisualDescendants()
@@ -283,9 +276,7 @@ public sealed class MainWindowTests
                 .Single(setter => setter.Property == WindowDrawnDecorations.TemplateProperty)
                 .Value
                 .ShouldBeAssignableTo<IWindowDrawnDecorationsTemplate>();
-            template.ShouldNotBeNull();
-            var overlay = ((ITemplate)template).Build()
-                .ShouldBeOfType<TemplateResult<WindowDrawnDecorationsContent>>()
+            var overlay = ((TemplateResult<WindowDrawnDecorationsContent>)((ITemplate)template).Build())
                 .Result.Overlay.ShouldNotBeNull();
             var options = overlay.GetVisualDescendants()
                 .OfType<Button>()

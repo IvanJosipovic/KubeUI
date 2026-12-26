@@ -13,10 +13,10 @@ public sealed class PropertiesView : ViewBase<V1PriorityClass>
             .Children(
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.PriorityClassPropertiesView_Value.CurrentValue()!)
-                    .Value((object?)vm.Value ?? string.Empty),
+                    .Value(vm.Value),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.PriorityClassPropertiesView_Global_Default.CurrentValue()!)
-                    .Value((object?)vm.GlobalDefault ?? string.Empty),
+                    .Value(vm.GlobalDefault),
                 new PropertyItem()
                     .Key(ResourcesLanguageManager.Instance.PriorityClassPropertiesView_Preemption_Policy.CurrentValue()!)
                     .Value(vm.PreemptionPolicy),
