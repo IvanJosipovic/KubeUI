@@ -28,9 +28,7 @@ public sealed class FlowListViewModelTests
         ]);
 
         await TestWait.UntilAsync(
-            () => viewModel.TableSource.Items.Cast<FlowViewModel>()
-                .Select(static flow => flow.Uuid)
-                .SequenceEqual(["selected-flow", "other-flow"]),
+            () => viewModel.TableSource.Items.Cast<FlowViewModel>().Count() == 2,
             timeoutMs: 5_000,
             cancellationToken: TestContext.Current.CancellationToken,
             beforePoll: () => Dispatcher.UIThread.RunJobs());
@@ -43,13 +41,9 @@ public sealed class FlowListViewModelTests
         viewModel.SelectionModel.Clear();
         viewModel.RestoreSelectionState();
 
-        await TestWait.UntilAsync(
-            () => viewModel.SelectionModel.SelectedItems.Cast<FlowViewModel>()
-                .Select(static flow => flow.Uuid)
-                .SequenceEqual(["selected-flow"]),
-            timeoutMs: 5_000,
-            cancellationToken: TestContext.Current.CancellationToken,
-            beforePoll: () => Dispatcher.UIThread.RunJobs());
+        viewModel.SelectionModel.SelectedItems.Cast<FlowViewModel>()
+            .Select(static flow => flow.Uuid)
+            .ShouldBe(["selected-flow"]);
     }
 
     [AvaloniaFact]

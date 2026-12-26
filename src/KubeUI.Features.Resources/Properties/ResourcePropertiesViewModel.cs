@@ -22,6 +22,7 @@ public sealed partial class ResourcePropertiesViewModel<[DynamicallyAccessedMemb
     private object? _subscription;
     private long _selectionGeneration;
     private int _disposeStarted;
+
     /// <summary>Raised after this view model is permanently discarded.</summary>
     public event EventHandler? Disposed;
 
