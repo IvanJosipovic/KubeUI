@@ -116,7 +116,7 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
     <PackageVersion Include="Moq" Version="4.21.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
-    <PackageVersion Include="roslynator.analyzers" Version="5.1.0" />
+    <PackageVersion Include="roslynator.analyzers" Version="5.1.1" />
     <PackageVersion Include="ServiceScan.SourceGenerator" Version="3.2.2" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
