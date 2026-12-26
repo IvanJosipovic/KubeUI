@@ -939,6 +939,47 @@ public sealed class ResourceFeatureConfigTests
     [AvaloniaFact] public void storage_class_config_uses_storage_class_properties_view() => AssertProperties<V1StorageClassConfig, V1StorageClass, StorageClassPropertiesView>(new V1StorageClass());
     [AvaloniaFact] public void persistent_volume_claim_config_uses_pvc_properties_view() => AssertProperties<V1PersistentVolumeClaimConfig, V1PersistentVolumeClaim, PersistentVolumeClaimPropertiesView>(new V1PersistentVolumeClaim());
     [AvaloniaFact] public void persistent_volume_config_uses_pv_properties_view() => AssertProperties<V1PersistentVolumeConfig, V1PersistentVolume, PersistentVolumePropertiesView>(new V1PersistentVolume());
+
+    [AvaloniaFact]
+    public void persistent_volume_columns_accept_unbound_volumes_and_missing_capacity()
+    {
+        var volume = new V1PersistentVolume
+        {
+            Metadata = new V1ObjectMeta { Name = "unbound" },
+            Spec = new V1PersistentVolumeSpec
+            {
+                Capacity = new Dictionary<string, ResourceQuantity>(),
+            },
+        };
+        var columns = ResolveConfig<V1PersistentVolumeConfig>()
+            .Columns()
+            .ToDictionary(column => column.Key, StringComparer.Ordinal);
+
+        columns["capacity"].DisplayValue(volume).ShouldBeEmpty();
+        columns["claim"].DisplayValue(volume).ShouldBeEmpty();
+    }
+
+    [AvaloniaFact]
+    public void persistent_volume_claim_size_column_accepts_missing_storage_request()
+    {
+        var claim = new V1PersistentVolumeClaim
+        {
+            Metadata = new V1ObjectMeta { Name = "claim", NamespaceProperty = "default" },
+            Spec = new V1PersistentVolumeClaimSpec
+            {
+                Resources = new V1VolumeResourceRequirements
+                {
+                    Requests = new Dictionary<string, ResourceQuantity>(),
+                },
+            },
+        };
+        var sizeColumn = ResolveConfig<V1PersistentVolumeClaimConfig>()
+            .Columns()
+            .Single(column => column.Key == "size");
+
+        sizeColumn.DisplayValue(claim).ShouldBeEmpty();
+    }
+
     [AvaloniaFact] public void service_account_config_uses_service_account_properties_view() => AssertProperties<V1ServiceAccountConfig, V1ServiceAccount, ServiceAccountPropertiesView>(new V1ServiceAccount());
     [AvaloniaFact] public void role_binding_config_uses_role_binding_properties_view() => AssertProperties<V1RoleBindingConfig, V1RoleBinding, RoleBindingPropertiesView>(new V1RoleBinding());
     [AvaloniaFact] public void role_config_uses_role_properties_view() => AssertProperties<V1RoleConfig, V1Role, RolePropertiesView>(new V1Role());

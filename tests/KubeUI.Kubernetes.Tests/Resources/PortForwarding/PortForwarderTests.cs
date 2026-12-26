@@ -45,6 +45,23 @@ public sealed class PortForwarderTests
     }
 
     [Fact]
+    public async Task equal_forwarders_have_equal_hash_codes()
+    {
+        await using var harness = await new TestClusterGenerator().CreateAsync(new TestClusterConfig(), TestContext.Current.CancellationToken);
+        var cluster = harness.Cluster;
+        await cluster.Connect();
+        using var first = new PortForwarder(cluster, "default", 8080);
+        using var second = new PortForwarder(cluster, "default", 8080);
+        first.SetPod("pod-1", 8080);
+        second.SetPod("pod-1", 8080);
+
+        first.Equals(second).ShouldBeTrue();
+        first.GetHashCode().ShouldBe(second.GetHashCode());
+        HashSet<PortForwarder> set = [first, second];
+        set.Count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Stop_marks_inactive_and_stops_accepting_connections()
     {
         await using var harness = await new TestClusterGenerator().CreateAsync(new TestClusterConfig(), TestContext.Current.CancellationToken);

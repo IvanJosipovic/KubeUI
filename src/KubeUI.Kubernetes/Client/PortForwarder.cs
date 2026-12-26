@@ -455,7 +455,7 @@ public partial class PortForwarder : ObservableObject, IEquatable<PortForwarder>
 
     public override int GetHashCode()
     {
-        throw new NotImplementedException();
+        return HashCode.Combine(Name, Namespace, Port, Type);
     }
 }
 #pragma warning restore RCS1075

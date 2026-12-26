@@ -229,6 +229,13 @@ public sealed partial class ClusterManager : ObservableObject, IClusterRuntimeCa
                 Task.Delay(1000).GetAwaiter().GetResult();
                 count++;
             }
+            catch (Exception ex)
+            {
+                // A malformed kubeconfig will not become readable on retry. Report it to the
+                // caller's status handling instead of throwing out of catalog discovery.
+                _logger.LogError(ex, "Unable to parse Kube Config {Path}", path);
+                return;
+            }
         } while (count <= 5);
     }
 

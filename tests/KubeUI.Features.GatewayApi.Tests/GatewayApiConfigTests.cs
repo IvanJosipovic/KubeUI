@@ -4,6 +4,7 @@ using k8s.Models;
 using KubeUI.App.Shell.Navigation;
 using KubeUI.Features.GatewayApi;
 using KubeUI.Features.Resources;
+using KubeUI.Kubernetes;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
@@ -43,6 +44,69 @@ public sealed class GatewayApiConfigTests
         ];
 
         actual.ShouldBe(expected);
+    }
+
+    [AvaloniaFact]
+    public void gateway_api_configs_include_resource_list_columns_in_expected_order()
+    {
+        (string Kind, bool Namespaced, string[] Columns)[] expected =
+        [
+            ("BackendTLSPolicy", true, ["name", "namespace", "target-services", "validation", "age"]),
+            ("GRPCRoute", true, ["name", "namespace", "hostnames", "parent-gateways", "rules", "age"]),
+            ("Gateway", true, ["name", "namespace", "addresses", "programmed", "listeners", "age"]),
+            ("GatewayClass", false, ["name", "class", "controller", "accepted", "age"]),
+            ("HTTPRoute", true, ["name", "namespace", "hostnames", "parent-gateways", "rules", "age"]),
+            ("ListenerSet", true, ["name", "namespace", "parent-gateway", "listener-count", "attached-routes", "age"]),
+            ("ReferenceGrant", true, ["name", "namespace", "from", "to", "age"]),
+            ("TCPRoute", true, ["name", "namespace", "parent-gateways", "age"]),
+            ("TLSRoute", true, ["name", "namespace", "hostnames", "parent-gateways", "age"]),
+            ("UDPRoute", true, ["name", "namespace", "parent-gateways", "age"]),
+        ];
+
+        var configurations = Application.Current.GetTestServices()
+            .GetServices<CustomResourceConfig>()
+            .Where(static config => config.ApiGroup == StandardGroup)
+            .ToArray();
+
+        foreach (var (kind, namespaced, columns) in expected)
+        {
+            var config = configurations.Single(config => config.KindName == kind);
+            config.Configure(CreateDefinition(StandardGroup, "v1", kind, "standard", namespaced));
+            config.Columns().Select(static column => column.Key).ShouldBe(columns);
+        }
+    }
+
+    [AvaloniaFact]
+    public void gateway_columns_read_addresses_listener_counts_and_conditions_from_the_resource()
+    {
+        var config = new GatewayConfig();
+        config.Configure(CreateDefinition(StandardGroup, "v1", "Gateway", "standard"));
+        var columns = config.Columns().ToDictionary(static column => column.Key);
+        var resource = new GenericKubernetesObject
+        {
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["spec"] = ParseElement("""{"listeners":[{},{}]}"""),
+                ["status"] = ParseElement(
+                    """{"addresses":[{"address":"192.0.2.1"},{"address":"192.0.2.2"}],"conditions":[{"type":"Programmed","status":"True"}]}"""),
+            },
+        };
+
+        columns["addresses"].DisplayValue(resource).ShouldBe("192.0.2.1, 192.0.2.2");
+        columns["programmed"].DisplayValue(resource).ShouldBe("True");
+        columns["listeners"].DisplayValue(resource).ShouldBe("2");
+
+        var listenerSet = new ListenerSetConfig();
+        listenerSet.Configure(CreateDefinition(StandardGroup, "v1", "ListenerSet", "standard"));
+        var attachedRoutes = listenerSet.Columns().Single(static column => column.Key == "attached-routes");
+        var listenerResource = new GenericKubernetesObject
+        {
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["status"] = ParseElement("""{"listeners":[{"attachedRoutes":2},{"attachedRoutes":3}]}"""),
+            },
+        };
+        attachedRoutes.DisplayValue(listenerResource).ShouldBe("5");
     }
 
     [AvaloniaFact]
@@ -119,7 +183,12 @@ public sealed class GatewayApiConfigTests
         config.Navigation.Groups.Select(static group => group.Id).ShouldBe(["gateway"]);
     }
 
-    private static V1CustomResourceDefinition CreateDefinition(string group, string version, string kind, string channel)
+    private static V1CustomResourceDefinition CreateDefinition(
+        string group,
+        string version,
+        string kind,
+        string channel,
+        bool namespaced = true)
         => new()
         {
             Metadata = new V1ObjectMeta
@@ -131,7 +200,7 @@ public sealed class GatewayApiConfigTests
             {
                 Group = group,
                 Names = new V1CustomResourceDefinitionNames { Kind = kind, Plural = $"{kind.ToLowerInvariant()}s" },
-                Scope = "Namespaced",
+                Scope = namespaced ? "Namespaced" : "Cluster",
                 Versions =
                 [
                     new V1CustomResourceDefinitionVersion
@@ -143,4 +212,7 @@ public sealed class GatewayApiConfigTests
                 ],
             }
         };
+
+    private static JsonElement ParseElement(string json)
+        => JsonElement.Parse(json);
 }

@@ -63,6 +63,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     private ConcurrentBag<Task> _resourceInformerTasks = [];
     private IDisposable? _namespaceSubscription;
 
+    internal TimeSpan ResourceInformerShutdownTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
     public ConcurrentDictionary<GroupApiVersionKind, object> Objects { get; } = [];
 
     internal int ActiveResourceInformerTaskCount => _resourceInformerTasks.Count(static task => !task.IsCompleted);
@@ -665,7 +667,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             informer.StartWatching();
 
             // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
-            _resourceInformerTasks.Add(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
+            TrackResourceInformerTask(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
         }
         else
         {
@@ -695,7 +697,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
                     informer.StartWatching();
 
                     // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
-                    _resourceInformerTasks.Add(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
+                    TrackResourceInformerTask(Task.Run(() => informer.RunInfinite(informerCancellationToken), CancellationToken.None));
                 }
             }
         }
@@ -886,7 +888,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public async Task DeleteResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
         var kind = item.GetResourceKind(ModelCatalog);
-        using var client = Client!.GetGenericClient(kind);
+        using var client = (Client ?? throw new InvalidOperationException("The cluster is not connected.")).GetGenericClient(kind);
 
         if (string.IsNullOrEmpty(item.Namespace()))
         {
@@ -943,7 +945,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public async Task AddOrUpdateResource<T>(T item) where T : class, IKubernetesObject<V1ObjectMeta>, new()
     {
         var kind = item.GetResourceKind(ModelCatalog);
-        using var client = Client!.GetGenericClient(kind);
+        using var client = (Client ?? throw new InvalidOperationException("The cluster is not connected.")).GetGenericClient(kind);
         var isNamespaced = IsResourceNamespaced(kind);
 
         if (isNamespaced && string.IsNullOrEmpty(item.Namespace()))
@@ -1232,6 +1234,9 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         Interlocked.Exchange(ref _namespaceSubscription, null)?.Dispose();
     }
 
+    internal void TrackResourceInformerTask(Task informerTask)
+        => _resourceInformerTasks.Add(informerTask);
+
     private async Task StopResourceInformersAsync()
     {
         var cancellationTokenSource = Interlocked.Exchange(ref _resourceInformerCancellationTokenSource, null);
@@ -1247,11 +1252,17 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         var informerTasks = Interlocked.Exchange(ref _resourceInformerTasks, []).ToArray();
         try
         {
-            using var shutdownTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var shutdownTimeout = new CancellationTokenSource(ResourceInformerShutdownTimeout);
             await Task.WhenAll(informerTasks).WaitAsync(shutdownTimeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationTokenSource?.IsCancellationRequested == true)
         {
+        }
+        catch (Exception ex)
+        {
+            // A faulted informer or a shutdown timeout must not escape into the disconnect
+            // command or application teardown. The transport is still released below.
+            _logger.LogError(ex, "Error waiting for informers to stop on {Name}", Name);
         }
         finally
         {

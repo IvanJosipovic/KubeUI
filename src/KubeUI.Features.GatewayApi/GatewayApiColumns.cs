@@ -64,6 +64,8 @@ internal static class GatewayApiColumns
         {
             JsonElement element when element.ValueKind == JsonValueKind.Array
                 => string.Join(", ", element.EnumerateArray().Select(item => FormatText(item)).Where(text => text.Length > 0)),
+            IEnumerable items when value is not string
+                => string.Join(", ", items.Cast<object?>().Select(item => FormatText(item)).Where(text => text.Length > 0)),
             JsonElement element => element.ToString() ?? string.Empty,
             string text => text,
             null => string.Empty,
@@ -80,17 +82,39 @@ internal static class GatewayApiColumns
 
     private static int SumValue(object? value)
     {
-        if (value is not JsonElement { ValueKind: JsonValueKind.Array } element)
+        var total = 0;
+        if (value is JsonElement { ValueKind: JsonValueKind.Array } element)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number))
+                {
+                    total += number;
+                }
+            }
+
+            return total;
+        }
+
+        if (value is not IEnumerable items || value is string)
         {
             return 0;
         }
 
-        var total = 0;
-        foreach (var item in element.EnumerateArray())
+        foreach (var item in items)
         {
-            if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number))
+            if (item is int number)
             {
                 total += number;
+            }
+            else if (item is long longNumber && longNumber is >= int.MinValue and <= int.MaxValue)
+            {
+                total += (int)longNumber;
+            }
+            else if (item is JsonElement { ValueKind: JsonValueKind.Number } numberElement
+                && numberElement.TryGetInt32(out var jsonNumber))
+            {
+                total += jsonNumber;
             }
         }
 
