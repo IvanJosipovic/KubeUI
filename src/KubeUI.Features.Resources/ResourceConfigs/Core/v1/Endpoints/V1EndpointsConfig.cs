@@ -22,7 +22,8 @@ public sealed partial class V1EndpointsConfig : ResourceConfig<V1Endpoints>
             {
                 Key = "endpoints",
                 Name = ResourcesLanguageManager.Instance.V1EndpointsConfig_Endpoints.CurrentValue()!,
-                Field = x => x.Subsets?.Count ?? 0,
+                Field = x => x.Subsets?.Sum(subset =>
+                    (subset.Addresses?.Count ?? 0) + (subset.NotReadyAddresses?.Count ?? 0)) ?? 0,
             },
             AgeColumn(),
         ];

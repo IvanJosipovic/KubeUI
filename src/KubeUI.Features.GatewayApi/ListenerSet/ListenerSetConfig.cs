@@ -27,7 +27,7 @@ internal sealed class ListenerSetConfig : GatewayApiCustomResourceConfig
     protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
     {
         return [
-            GatewayApiColumns.Text("parent-gateway", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateway.CurrentValue()!, ".status.parents[*].parentRef.name"),
+            GatewayApiColumns.Text("parent-gateway", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateway.CurrentValue()!, ".spec.parentRef.name"),
             GatewayApiColumns.Count("listener-count", GatewayApiLanguageManager.Instance.GatewayApiColumns_ListenerCount.CurrentValue()!, ".spec.listeners"),
             GatewayApiColumns.Sum("attached-routes", GatewayApiLanguageManager.Instance.GatewayApiColumns_AttachedRoutes.CurrentValue()!, ".status.listeners[*].attachedRoutes"),
         ];

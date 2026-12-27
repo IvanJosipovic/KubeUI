@@ -55,6 +55,10 @@ public sealed class ResourceListColumnScreenshotTests
             beforePoll: () => Dispatcher.UIThread.RunJobs());
 
         var suffix = Environment.GetEnvironmentVariable("KUBEUI_SCREENSHOT_SUFFIX") ?? "After";
-        TestScreenshot.CaptureIfEnabled(window, $"{name}_{suffix}");
+        var platform = OperatingSystem.IsWindows() ? "Windows"
+            : OperatingSystem.IsMacOS() ? "macOS"
+            : OperatingSystem.IsLinux() ? "Linux"
+            : "Unknown";
+        TestScreenshot.CaptureIfEnabled(window, $"{name}_{platform}_{suffix}");
     }
 }

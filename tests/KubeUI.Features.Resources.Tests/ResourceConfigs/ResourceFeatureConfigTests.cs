@@ -960,6 +960,84 @@ public sealed class ResourceFeatureConfigTests
     }
 
     [AvaloniaFact]
+    public void endpoints_column_counts_ready_and_not_ready_addresses()
+    {
+        var endpoints = new V1Endpoints
+        {
+            Subsets =
+            [
+                new V1EndpointSubset
+                {
+                    Addresses = [new V1EndpointAddress { Ip = "10.0.0.1" }, new V1EndpointAddress { Ip = "10.0.0.2" }],
+                    NotReadyAddresses = [new V1EndpointAddress { Ip = "10.0.0.3" }],
+                },
+            ],
+        };
+        var column = (ResourceListColumn<V1Endpoints, int>)ResolveConfig<Core.v1.Endpoints.V1EndpointsConfig>()
+            .Columns().Single(item => item.Key == "endpoints");
+
+        column.Field(endpoints).ShouldBe(3);
+    }
+
+    [AvaloniaFact]
+    public void statefulset_pods_and_replicas_show_distinct_status_values()
+    {
+        var statefulSet = new V1StatefulSet
+        {
+            Status = new V1StatefulSetStatus { ReadyReplicas = 2, Replicas = 3 },
+        };
+        var columns = ResolveConfig<V1StatefulSetConfig>().Columns().ToDictionary(column => column.Key);
+
+        ((ResourceListColumn<V1StatefulSet, int>)columns["pods"]).Field(statefulSet).ShouldBe(2);
+        ((ResourceListColumn<V1StatefulSet, int>)columns["replicas"]).Field(statefulSet).ShouldBe(3);
+    }
+
+    [AvaloniaFact]
+    public void hpa_columns_accept_missing_status()
+    {
+        var autoscaler = new V2HorizontalPodAutoscaler();
+        var columns = ResolveConfig<V2HorizontalPodAutoscalerConfig>().Columns().ToDictionary(column => column.Key);
+
+        ((ResourceListColumn<V2HorizontalPodAutoscaler, int>)columns["min-pods"]).Field(autoscaler).ShouldBe(0);
+        ((ResourceListColumn<V2HorizontalPodAutoscaler, int>)columns["max-pods"]).Field(autoscaler).ShouldBe(0);
+        ((ResourceListColumn<V2HorizontalPodAutoscaler, int>)columns["replicas"]).Field(autoscaler).ShouldBe(0);
+        ((ResourceListColumn<V2HorizontalPodAutoscaler, string>)columns["status"]).Field(autoscaler).ShouldBeEmpty();
+    }
+
+    [AvaloniaFact]
+    public void vpa_additional_columns_replace_duplicate_printer_columns()
+    {
+        var definition = new V1CustomResourceDefinition
+        {
+            Metadata = new V1ObjectMeta { Name = "verticalpodautoscalers.autoscaling.k8s.io" },
+            Spec = new V1CustomResourceDefinitionSpec
+            {
+                Group = "autoscaling.k8s.io",
+                Names = new V1CustomResourceDefinitionNames { Kind = "VerticalPodAutoscaler", Plural = "verticalpodautoscalers" },
+                Scope = "Namespaced",
+                Versions =
+                [
+                    new V1CustomResourceDefinitionVersion
+                    {
+                        Name = "v1",
+                        Served = true,
+                        Storage = true,
+                        AdditionalPrinterColumns =
+                        [
+                            new V1CustomResourceColumnDefinition { Name = "Mode", Type = "string", JsonPath = ".spec.updatePolicy.updateMode" },
+                            new V1CustomResourceColumnDefinition { Name = "Age", Type = "date", JsonPath = ".metadata.creationTimestamp" },
+                        ],
+                    },
+                ],
+            },
+        };
+        var config = new CustomResourceConfigs.VerticalPodAutoscaler.VerticalPodAutoscalerConfig();
+        config.Configure(definition);
+
+        config.Columns().Count(column => column.Key == "mode").ShouldBe(1);
+    }
+
+    [AvaloniaFact]
     public void persistent_volume_claim_size_column_accepts_missing_storage_request()
     {
         var claim = new V1PersistentVolumeClaim
@@ -1017,4 +1095,5 @@ public sealed class ResourceFeatureConfigTests
     [AvaloniaFact] public void storage_section_is_localized() => AssertSection<V1StorageClassConfig>(NavigationSections.StorageId, "Storage");
     [AvaloniaFact] public void configuration_section_is_localized() => AssertSection<V1ConfigMapConfig>(NavigationSections.ConfigurationId, "Configuration");
     [AvaloniaFact] public void access_control_section_is_localized() => AssertSection<V1RoleConfig>(NavigationSections.AccessControlId, "Access Control");
+
 }

@@ -88,7 +88,7 @@ public sealed class GatewayApiConfigTests
             {
                 ["spec"] = ParseElement("""{"listeners":[{},{}]}"""),
                 ["status"] = ParseElement(
-                    """{"addresses":[{"address":"192.0.2.1"},{"address":"192.0.2.2"}],"conditions":[{"type":"Programmed","status":"True"}]}"""),
+                    """{"addresses":[{"type":"IPAddress","value":"192.0.2.1"},{"type":"IPAddress","value":"192.0.2.2"}],"conditions":[{"type":"Programmed","status":"True"}]}"""),
             },
         };
 
@@ -103,10 +103,91 @@ public sealed class GatewayApiConfigTests
         {
             Properties = new Dictionary<string, JsonElement>
             {
+                ["spec"] = ParseElement("""{"parentRef":{"name":"example-gateway"}}"""),
                 ["status"] = ParseElement("""{"listeners":[{"attachedRoutes":2},{"attachedRoutes":3}]}"""),
             },
         };
+        var httpRoute = new HTTPRouteConfig();
+        httpRoute.Configure(CreateDefinition(StandardGroup, "v1", "HTTPRoute", "standard"));
+        var parentGateways = httpRoute.Columns().Single(static column => column.Key == "parent-gateways");
+        var routeResource = new GenericKubernetesObject
+        {
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["spec"] = ParseElement("""{"parentRefs":[{"name":"gateway-a"},{"name":"gateway-b"}]}"""),
+            },
+        };
+        parentGateways.DisplayValue(routeResource).ShouldBe("gateway-a, gateway-b");
+
+        listenerSet.Columns().Single(static column => column.Key == "parent-gateway").DisplayValue(listenerResource)
+            .ShouldBe("example-gateway");
         attachedRoutes.DisplayValue(listenerResource).ShouldBe("5");
+    }
+
+    [AvaloniaFact]
+    public void gateway_conditions_and_reference_grants_tolerate_unexpected_shapes()
+    {
+        var gateway = new GatewayConfig();
+        gateway.Configure(CreateDefinition(StandardGroup, "v1", "Gateway", "standard"));
+        var programmed = gateway.Columns().Single(static column => column.Key == "programmed");
+        programmed.DisplayValue(new GenericKubernetesObject
+        {
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["status"] = ParseElement("""{"conditions":[{"type":42,"status":"True"}]}"""),
+            },
+        }).ShouldBeEmpty();
+
+        var referenceGrant = new ReferenceGrantConfig();
+        referenceGrant.Configure(CreateDefinition(StandardGroup, "v1beta1", "ReferenceGrant", "standard"));
+        var columns = referenceGrant.Columns().ToDictionary(static column => column.Key);
+        var resource = new GenericKubernetesObject
+        {
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["spec"] = ParseElement(
+                    """{"from":[{"group":"gateway.networking.k8s.io","kind":"HTTPRoute","namespace":"default"}],"to":[{"group":"","kind":"Service"}]}"""),
+            },
+        };
+        columns["from"].DisplayValue(resource).ShouldBe("gateway.networking.k8s.io/HTTPRoute:default");
+        columns["to"].DisplayValue(resource).ShouldBe("core/Service");
+    }
+
+    [AvaloniaFact]
+    public void experimental_gateway_kinds_preserve_crd_printer_columns()
+    {
+        var definition = CreateDefinition(ExperimentalGroup, "v1alpha1", "XBackend", "experimental");
+        definition.Spec.Versions[0].AdditionalPrinterColumns =
+        [
+            new V1CustomResourceColumnDefinition
+            {
+                Name = "Phase",
+                Type = "string",
+                JsonPath = ".status.phase",
+            },
+        ];
+        var config = new XBackendConfig();
+        config.Configure(definition);
+
+        config.Columns().Select(static column => column.Key).ShouldBe(["name", "namespace", "phase", "age"]);
+    }
+
+    [AvaloniaFact]
+    public void attached_route_sum_does_not_wrap_when_listener_counts_are_large()
+    {
+        var config = new ListenerSetConfig();
+        config.Configure(CreateDefinition(StandardGroup, "v1", "ListenerSet", "standard"));
+        var attachedRoutes = config.Columns().Single(static column => column.Key == "attached-routes");
+        var resource = new GenericKubernetesObject
+        {
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["status"] = ParseElement(
+                    """{"listeners":[{"attachedRoutes":2147483647},{"attachedRoutes":2147483647}]}"""),
+            },
+        };
+
+        attachedRoutes.DisplayValue(resource).ShouldBe("4294967294");
     }
 
     [AvaloniaFact]

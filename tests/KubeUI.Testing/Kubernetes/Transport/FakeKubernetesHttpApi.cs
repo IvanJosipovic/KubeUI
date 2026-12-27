@@ -2638,6 +2638,10 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
             or "runtimeclasses"
             or "validatingwebhookconfigurations"
             or "mutatingwebhookconfigurations"
+            or "mutatingadmissionpolicies"
+            or "mutatingadmissionpolicybindings"
+            or "validatingadmissionpolicies"
+            or "validatingadmissionpolicybindings"
             or "apiservices"
             or "certificatesigningrequests"
             or "tokenreviews"
@@ -3334,7 +3338,11 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
             && type != typeof(V1PriorityClass)
             && type != typeof(V1RuntimeClass)
             && type != typeof(V1ValidatingWebhookConfiguration)
-            && type != typeof(V1MutatingWebhookConfiguration);
+            && type != typeof(V1MutatingWebhookConfiguration)
+            && type != typeof(V1MutatingAdmissionPolicy)
+            && type != typeof(V1MutatingAdmissionPolicyBinding)
+            && type != typeof(V1ValidatingAdmissionPolicy)
+            && type != typeof(V1ValidatingAdmissionPolicyBinding);
 
     private static Route? ParseRoute(string path)
     {

@@ -37,10 +37,10 @@ internal static class GatewayApiColumns
         };
     }
 
-    public static ResourceListColumn<GenericKubernetesObject, int> Sum(string key, string name, string path)
+    public static ResourceListColumn<GenericKubernetesObject, decimal> Sum(string key, string name, string path)
     {
         var getter = Getter(path);
-        return new ResourceListColumn<GenericKubernetesObject, int>()
+        return new ResourceListColumn<GenericKubernetesObject, decimal>()
         {
             Key = key,
             Name = name,
@@ -64,6 +64,8 @@ internal static class GatewayApiColumns
         {
             JsonElement element when element.ValueKind == JsonValueKind.Array
                 => string.Join(", ", element.EnumerateArray().Select(item => FormatText(item)).Where(text => text.Length > 0)),
+            JsonElement element when element.ValueKind == JsonValueKind.Object
+                => FormatJsonObject(element),
             IEnumerable items when value is not string
                 => string.Join(", ", items.Cast<object?>().Select(item => FormatText(item)).Where(text => text.Length > 0)),
             JsonElement element => element.ToString() ?? string.Empty,
@@ -72,22 +74,52 @@ internal static class GatewayApiColumns
             _ => value.ToString() ?? string.Empty,
         };
 
+    private static string FormatJsonObject(JsonElement element)
+    {
+        if (!element.TryGetProperty("kind", out var kindElement) || kindElement.ValueKind != JsonValueKind.String)
+            return element.ToString();
+
+        var kind = kindElement.GetString();
+        if (string.IsNullOrEmpty(kind))
+            return string.Empty;
+
+        var group = element.TryGetProperty("group", out var groupElement) && groupElement.ValueKind == JsonValueKind.String
+            ? groupElement.GetString()
+            : null;
+        var reference = $"{(string.IsNullOrEmpty(group) ? "core" : group)}/{kind}";
+        if (element.TryGetProperty("namespace", out var namespaceElement)
+            && namespaceElement.ValueKind == JsonValueKind.String
+            && !string.IsNullOrEmpty(namespaceElement.GetString()))
+        {
+            reference += ":" + namespaceElement.GetString();
+        }
+        if (element.TryGetProperty("name", out var nameElement)
+            && nameElement.ValueKind == JsonValueKind.String
+            && !string.IsNullOrEmpty(nameElement.GetString()))
+        {
+            reference += "/" + nameElement.GetString();
+        }
+
+        return reference;
+    }
+
     private static int CountValue(object? value)
         => value switch
         {
             JsonElement element when element.ValueKind == JsonValueKind.Array => element.GetArrayLength(),
             ICollection collection => collection.Count,
+            IEnumerable enumerable when value is not string => enumerable.Cast<object?>().Count(),
             _ => 0,
         };
 
-    private static int SumValue(object? value)
+    private static decimal SumValue(object? value)
     {
-        var total = 0;
+        decimal total = 0;
         if (value is JsonElement { ValueKind: JsonValueKind.Array } element)
         {
             foreach (var item in element.EnumerateArray())
             {
-                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number))
+                if (item.ValueKind == JsonValueKind.Number && item.TryGetInt64(out var number))
                 {
                     total += number;
                 }
@@ -107,12 +139,12 @@ internal static class GatewayApiColumns
             {
                 total += number;
             }
-            else if (item is long longNumber && longNumber is >= int.MinValue and <= int.MaxValue)
+            else if (item is long longNumber)
             {
-                total += (int)longNumber;
+                total += longNumber;
             }
             else if (item is JsonElement { ValueKind: JsonValueKind.Number } numberElement
-                && numberElement.TryGetInt32(out var jsonNumber))
+                && numberElement.TryGetInt64(out var jsonNumber))
             {
                 total += jsonNumber;
             }
@@ -132,6 +164,7 @@ internal static class GatewayApiColumns
         {
             if (item.ValueKind != JsonValueKind.Object
                 || !item.TryGetProperty("type", out var type)
+                || type.ValueKind != JsonValueKind.String
                 || !string.Equals(type.GetString(), conditionType, StringComparison.Ordinal))
             {
                 continue;

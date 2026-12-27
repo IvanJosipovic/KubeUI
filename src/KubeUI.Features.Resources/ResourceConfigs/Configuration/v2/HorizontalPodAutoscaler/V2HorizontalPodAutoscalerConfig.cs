@@ -27,19 +27,19 @@ public sealed partial class V2HorizontalPodAutoscalerConfig : ResourceConfig<V2H
             {
                 Key = "min-pods",
                 Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Min_Pods.CurrentValue()!,
-                Field = x => x.Spec.MinReplicas ?? 0,
+                Field = x => x.Spec?.MinReplicas ?? 0,
             },
             new ResourceListColumn<V2HorizontalPodAutoscaler, int>()
             {
                 Key = "max-pods",
                 Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Max_Pods.CurrentValue()!,
-                Field = x => x.Spec.MaxReplicas,
+                Field = x => x.Spec?.MaxReplicas ?? 0,
             },
             new ResourceListColumn<V2HorizontalPodAutoscaler, int>()
             {
                 Key = "replicas",
                 Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Replicas.CurrentValue()!,
-                Field = x => x.Status.CurrentReplicas ?? 0,
+                Field = x => x.Status?.CurrentReplicas ?? 0,
             },
             AgeColumn(),
             new ResourceListColumn<V2HorizontalPodAutoscaler, string>()

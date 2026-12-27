@@ -34,7 +34,7 @@ internal sealed class HTTPRouteConfig : GatewayApiCustomResourceConfig
     {
         return [
             GatewayApiColumns.Text("hostnames", GatewayApiLanguageManager.Instance.GatewayApiColumns_Hostnames.CurrentValue()!, ".spec.hostnames"),
-            GatewayApiColumns.Text("parent-gateways", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateways.CurrentValue()!, ".status.parents[*].parentRef.name"),
+            GatewayApiColumns.Text("parent-gateways", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateways.CurrentValue()!, ".spec.parentRefs[*].name"),
             GatewayApiColumns.Count("rules", GatewayApiLanguageManager.Instance.GatewayApiColumns_Rules.CurrentValue()!, ".spec.rules"),
         ];
     }

@@ -27,7 +27,7 @@ internal sealed class TCPRouteConfig : GatewayApiCustomResourceConfig
     protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
     {
         return [
-            GatewayApiColumns.Text("parent-gateways", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateways.CurrentValue()!, ".status.parents[*].parentRef.name"),
+            GatewayApiColumns.Text("parent-gateways", GatewayApiLanguageManager.Instance.GatewayApiColumns_ParentGateways.CurrentValue()!, ".spec.parentRefs[*].name"),
         ];
     }
 }
