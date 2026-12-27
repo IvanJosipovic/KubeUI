@@ -32,6 +32,7 @@ public sealed partial class NamespaceScopePicker : UserControl
     private INotifyCollectionChanged? _selection;
     private IDisposable? _formatSubscription;
     private bool _preserveSearchOnClose;
+    private bool _restoreFocusOnClose = true;
     private string? _searchBeforeClear;
     private string _countFormat = ClustersLanguageManager.Instance.NamespaceScopePicker_SelectedCount.CurrentValue()
         ?? throw new InvalidOperationException("The selected namespace count format is missing.");
@@ -129,6 +130,7 @@ public sealed partial class NamespaceScopePicker : UserControl
         {
             Placement = PlacementMode.BottomEdgeAlignedLeft,
             IsLightDismissEnabled = true,
+            OverlayInputPassThroughElement = _search,
             Child = _popupSurface
         };
         _popup.Closed += OnPopupClosed;
@@ -245,6 +247,11 @@ public sealed partial class NamespaceScopePicker : UserControl
             SubscribeSelection();
             UpdateSelectionPresentation();
         }
+        else if (e.Property == IsSelectionEnabledProperty && !IsSelectionEnabled)
+        {
+            if (_popup.IsOpen)
+                CloseDropDown(restoreFocus: false);
+        }
     }
 
     private void SubscribeSource()
@@ -292,6 +299,10 @@ public sealed partial class NamespaceScopePicker : UserControl
         {
             CloseDropDown();
             e.Handled = true;
+        }
+        else if (e.Key == Key.Tab)
+        {
+            CloseDropDown(restoreFocus: false);
         }
         else if (e.Key is Key.F4 or Key.Down or Key.Up)
         {
@@ -344,7 +355,7 @@ public sealed partial class NamespaceScopePicker : UserControl
 
     private void Commit(V1Namespace? item)
     {
-        if (item is null || SelectedNamespaces is not { } selected)
+        if (!IsSelectionEnabled || item is null || SelectedNamespaces is not { } selected)
             return;
         if (selected.IsReadOnly || selected.IsFixedSize)
             return;
@@ -364,6 +375,8 @@ public sealed partial class NamespaceScopePicker : UserControl
 
     private void ClearSelection()
     {
+        if (!IsSelectionEnabled)
+            return;
         if (SelectedNamespaces is { IsReadOnly: true } or { IsFixedSize: true })
             return;
         _searchBeforeClear = _search.Text;
@@ -397,11 +410,13 @@ public sealed partial class NamespaceScopePicker : UserControl
         UpdatePresentation();
     }
 
-    private void CloseDropDown()
+    private void CloseDropDown(bool restoreFocus = true)
     {
+        _restoreFocusOnClose = restoreFocus;
         _popup.IsOpen = false;
         _search.Text = string.Empty;
-        this.Focus();
+        if (restoreFocus)
+            this.Focus();
         UpdatePresentation();
     }
 
@@ -413,7 +428,9 @@ public sealed partial class NamespaceScopePicker : UserControl
             _search.Text = _searchBeforeClear;
         _preserveSearchOnClose = false;
         _searchBeforeClear = null;
-        Focus();
+        if (_restoreFocusOnClose)
+            Focus();
+        _restoreFocusOnClose = true;
         UpdatePresentation();
     }
 

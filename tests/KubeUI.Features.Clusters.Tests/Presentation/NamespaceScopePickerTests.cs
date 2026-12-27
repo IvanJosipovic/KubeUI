@@ -479,6 +479,56 @@ public sealed class NamespaceScopePickerTests
     }
 
     [AvaloniaFact]
+    public void Pointer_clear_clears_selection_without_dismissing_popup_first()
+    {
+        var first = Namespace("team-a");
+        var selected = new ObservableCollection<V1Namespace> { first };
+        var control = new NamespaceScopePicker { Namespaces = new[] { first }, SelectedNamespaces = selected };
+        using var window = Application.Current.CreateTestWindow(width: 600, height: 300, content: control);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Search(control).Focus();
+        Picker(control).IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+
+        var clear = control.GetVisualDescendants().OfType<Button>()
+            .Single(button => Equals(ToolTip.GetTip(button), "Clear namespace selection"));
+        var point = clear.TranslatePoint(
+            new Point(clear.Bounds.Width / 2, clear.Bounds.Height / 2), window)
+            ?? throw new InvalidOperationException("The namespace clear button is not rendered.");
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        selected.ShouldBeEmpty();
+        Picker(control).IsDropDownOpen.ShouldBeTrue();
+    }
+
+    [AvaloniaFact]
+    public void Tab_closes_popup_without_restoring_picker_focus()
+    {
+        var control = new NamespaceScopePicker
+        {
+            Namespaces = new[] { Namespace("team-a") },
+            SelectedNamespaces = new ObservableCollection<V1Namespace>()
+        };
+        var next = new TextBox();
+        using var window = Application.Current.CreateTestWindow(width: 600, height: 300,
+            content: new StackPanel { Children = { control, next } });
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Search(control).Focus();
+        Picker(control).IsDropDownOpen = true;
+        Dispatcher.UIThread.RunJobs();
+
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        Dispatcher.UIThread.RunJobs();
+
+        Picker(control).IsDropDownOpen.ShouldBeFalse();
+        Search(control).IsFocused.ShouldBeFalse();
+    }
+
+    [AvaloniaFact]
     public void Empty_source_and_no_matches_show_distinct_messages()
     {
         var source = new ObservableCollection<V1Namespace>();

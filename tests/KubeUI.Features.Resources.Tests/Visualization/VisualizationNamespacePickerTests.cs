@@ -80,6 +80,7 @@ public sealed class VisualizationNamespacePickerTests
         window.UpdateLayout();
 
         picker.SelectedItems!.Count.ShouldBe(20);
+        picker.Bounds.Height.ShouldBeGreaterThan(0);
         picker.Bounds.Height.ShouldBeLessThanOrEqualTo(namespacePicker.Bounds.Height);
     }
 
@@ -104,6 +105,10 @@ public sealed class VisualizationNamespacePickerTests
         picker.IsLinkEnabled.ShouldBeFalse();
         picker.GetVisualDescendants().OfType<TextBox>().Single().IsEffectivelyEnabled.ShouldBeFalse();
         picker.GetVisualDescendants().OfType<ToggleButton>().Single().IsEffectivelyEnabled.ShouldBeFalse();
+        var clearButton = picker.GetVisualDescendants().OfType<Button>()
+            .Single(button => Equals(ToolTip.GetTip(button), "Clear namespace selection"));
+        clearButton.IsEffectivelyEnabled.ShouldBeFalse();
+        clearButton.Command!.Execute(null);
         picker.SelectedNamespaces.ShouldBeSameAs(viewModel.SelectedNamespaces);
         viewModel.SelectedNamespaces.Single().Metadata.Name.ShouldBe("scoped");
         workspace.SelectedNamespaces.Single().ShouldBeSameAs(selected);
