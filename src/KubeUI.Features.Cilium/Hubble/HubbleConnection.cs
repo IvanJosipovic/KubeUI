@@ -28,6 +28,7 @@ public sealed class HubbleConnection : IHubbleConnection
     private readonly ILogger<HubbleConnection> _logger;
     private readonly HubbleConnectionOptions _options;
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly Lock _lifetimeGate = new();
     private GrpcChannel? _channel;
     private HubbleModels.Observer.ObserverClient? _client;
     private PortForwarder? _portForwarder;
@@ -136,9 +137,21 @@ public sealed class HubbleConnection : IHubbleConnection
         IReadOnlyList<string>? namespaces,
         CancellationToken subscriptionToken)
     {
-        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            subscriptionToken,
-            _lifetime.Token);
+        CancellationTokenSource? linkedCancellation;
+        lock (_lifetimeGate)
+        {
+            linkedCancellation = Volatile.Read(ref _disposeState) == 0
+                ? CancellationTokenSource.CreateLinkedTokenSource(subscriptionToken, _lifetime.Token)
+                : null;
+        }
+
+        using var linkedCancellationScope = linkedCancellation;
+        if (linkedCancellationScope is null)
+        {
+            observer.OnCompleted();
+            return;
+        }
+
         try
         {
             var request = new HubbleModels.GetFlowsRequest { Follow = true, Number = 10000 };
@@ -153,9 +166,9 @@ public sealed class HubbleConnection : IHubbleConnection
 
             using var call = _client!.GetFlows(
                 request,
-                cancellationToken: linkedCancellation.Token);
+                cancellationToken: linkedCancellationScope.Token);
 
-            await foreach (var response in call.ResponseStream.ReadAllAsync(linkedCancellation.Token))
+            await foreach (var response in call.ResponseStream.ReadAllAsync(linkedCancellationScope.Token))
             {
                 SetStatus(ConnectionStatus.Connected);
                 if (response.Flow != null)
@@ -188,14 +201,14 @@ public sealed class HubbleConnection : IHubbleConnection
                 observer.OnCompleted();
             }
         }
-        catch (OperationCanceledException) when (linkedCancellation.IsCancellationRequested)
+        catch (OperationCanceledException) when (linkedCancellationScope.IsCancellationRequested)
         {
             if (_lifetime.IsCancellationRequested)
             {
                 SetStatus(ConnectionStatus.Disconnected);
             }
         }
-        catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled && linkedCancellation.IsCancellationRequested)
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled && linkedCancellationScope.IsCancellationRequested)
         {
             if (_lifetime.IsCancellationRequested)
             {
@@ -343,9 +356,17 @@ public sealed class HubbleConnection : IHubbleConnection
             return;
         }
 
-        _lifetime.Cancel();
+        lock (_lifetimeGate)
+        {
+            _lifetime.Cancel();
+        }
+
         await DisposeTransportAsync().ConfigureAwait(false);
-        _lifetime.Dispose();
+        lock (_lifetimeGate)
+        {
+            _lifetime.Dispose();
+        }
+
         SetStatus(ConnectionStatus.Disconnected);
     }
 

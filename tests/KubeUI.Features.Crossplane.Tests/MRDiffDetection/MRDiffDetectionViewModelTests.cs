@@ -11,6 +11,7 @@ using KubeUI.App.Infrastructure.Platform;
 using KubeUI.App.Shell.Main;
 using KubeUI.Features.Crossplane.MRDiffDetection;
 using KubeUI.Features.Resources;
+using KubeUI.Features.Resources.Settings;
 using KubeUI.Kubernetes;
 using KubeUI.Kubernetes.Serialization;
 using KubeUI.Testing.Utilities;
@@ -72,7 +73,8 @@ public sealed class MRDiffDetectionViewModelTests
         using var yamlViewModel = new ResourceYamlViewModel(
             NullLogger<ResourceYamlViewModel>.Instance,
             yamlSerializer.Object,
-            yamlValidationService.Object);
+            yamlValidationService.Object,
+            Application.Current.GetRequiredTestService<IResourceAppearanceSettings>());
         var serviceProvider = new Mock<IServiceProvider>();
         serviceProvider.Setup(provider => provider.GetService(typeof(ResourceYamlViewModel)))
             .Returns(yamlViewModel);

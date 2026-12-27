@@ -191,6 +191,9 @@ public sealed class McpCredentialService(IMcpCredentialStore credentialStore) : 
             var supplied = Convert.FromHexString(verifier);
             foreach (var grant in grants)
             {
+                if (grant is null || grant.AllowedClusters is null)
+                    continue;
+
                 if (!IsVerifierMatch(grant.TokenVerifier, supplied))
                     continue;
                 return new McpClientIdentity(

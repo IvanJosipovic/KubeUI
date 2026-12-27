@@ -38,7 +38,7 @@ internal static class Program
     public static ActivitySource Source { get; } = new ActivitySource("com.KubeUI.Desktop", "1.0.0");
 
     [STAThread]
-    public static void Main(string[] args)
+    public static async Task Main(string[] args)
     {
         VelopackApp.Build().Run();
 
@@ -46,37 +46,53 @@ internal static class Program
 
         using var host = CreateHostBuilder(args).Build();
         host.Services.ConfigureKubeUIKubernetesJsonLogging();
+        var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("KubeUI.Desktop.Program");
+        using var lifetime = new ClassicDesktopStyleApplicationLifetime
+        {
+            Args = args
+        };
+        Task? hostStopTask = null;
+
+        host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() =>
+        {
+            hostStopTask ??= StopHostAndShutdownAvaloniaAsync(host, () => lifetime.TryShutdown());
+        });
 
         try
         {
-            using var lifetime = new ClassicDesktopStyleApplicationLifetime
-            {
-                Args = args
-            };
-
             StartHostAfterAvaloniaSetup(
                 host,
-                () => CreateAppBuilder(host.Services).SetupWithLifetime(lifetime),
+                () => CreateAppBuilder(host.Services, registerAvaloniaShutdown: false).SetupWithLifetime(lifetime),
                 () => lifetime.Start(args),
-                host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("KubeUI.Desktop.Program"));
+                logger);
         }
         finally
         {
-            host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("KubeUI.Desktop.Program").LogInformation(
-                "Avalonia lifetime ended; stopping host");
-            Task.Run(async () =>
+            logger.LogInformation("Avalonia lifetime ended; stopping host");
+            if (hostStopTask is null)
             {
-                await host.StopAsync().ConfigureAwait(false);
-            }).GetAwaiter().GetResult();
+                host.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+            }
+
+            try
+            {
+                await hostStopTask!.ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Host shutdown failed");
+            }
         }
     }
 
     internal static AppBuilder CreateAppBuilder(
         IServiceProvider services,
         Func<AppBuilder, AppBuilder>? configurePlatform = null,
-        bool enableDevelopmentTools = true)
+        bool enableDevelopmentTools = true,
+        bool registerAvaloniaShutdown = true)
     {
-        RegisterAvaloniaShutdown(services);
+        if (registerAvaloniaShutdown)
+            RegisterAvaloniaShutdown(services);
 
         var builder = AppBuilder.Configure(() => new App.App(services));
         builder = (configurePlatform ?? (static builder => builder.UsePlatformDetect()))(builder);
@@ -94,6 +110,24 @@ internal static class Program
         }
 #endif
         return builder;
+    }
+
+    internal static Task StopHostAndShutdownAvaloniaAsync(IHost host, Action shutdownAvalonia)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(shutdownAvalonia);
+
+        return Task.Run(async () =>
+        {
+            try
+            {
+                await host.StopAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                Dispatcher.UIThread.Post(shutdownAvalonia);
+            }
+        });
     }
 
     /// <summary>
@@ -174,13 +208,15 @@ internal static class Program
 
         var settings = settingsOverride ?? SettingsPersistenceLoader.Load();
 
-        // A settings file can explicitly contain "PreviewFeatures": null, which bypasses the
-        // property initializer. Fall back to defaults so startup cannot fault on a null deref.
-        builder.Services.AddKubeUIAppServices(settings.Settings.PreviewFeatures ?? new FeatureSettings());
+        // A settings file can explicitly contain null for Settings, Appearance, or PreviewFeatures,
+        // which bypasses the property initializers. Fall back to defaults so startup cannot fault.
+        var appSettings = settings.Settings ?? new Settings();
+        settings.Settings = appSettings;
+        builder.Services.AddKubeUIAppServices(appSettings.PreviewFeatures ?? new FeatureSettings());
 
-        if (mcpEnabledOverride ?? settings.Settings.McpServerEnabled)
+        if (mcpEnabledOverride ?? appSettings.McpServerEnabled)
             builder.Services.AddKubeUIMcpServer<McpTools>(
-                mcpPortOverride ?? settings.Settings.McpServerPort,
+                mcpPortOverride ?? appSettings.McpServerPort,
                 McpToolJsonSerializationContext.CreateSerializerOptions(),
                 static (services, port) => new McpServerHostedService(services, port));
 

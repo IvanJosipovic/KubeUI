@@ -8,6 +8,7 @@ using KubernetesClient.Informer.Client;
 using KubeUI.Controls.Presentation;
 using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Features.Resources.Infrastructure;
+using KubeUI.Features.Resources.Settings;
 using KubeUI.Kubernetes;
 using KubeUI.Kubernetes.Serialization;
 
@@ -28,6 +29,8 @@ public partial class ResourceYamlViewModel : ViewModelBase, IClusterWorkspaceCon
     private string? _readOnlyYaml;
 
     internal TimeSpan ValidationDebounceDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+    internal IResourceAppearanceSettings SettingsService { get; }
 
     [ObservableProperty]
     public partial ClusterWorkspace? Cluster { get; set; }
@@ -120,12 +123,14 @@ public partial class ResourceYamlViewModel : ViewModelBase, IClusterWorkspaceCon
     public ResourceYamlViewModel(
         ILogger<ResourceYamlViewModel> logger,
         IKubernetesYamlSerializer yamlSerializer,
-        IYamlValidationService yamlValidationService)
+        IYamlValidationService yamlValidationService,
+        IResourceAppearanceSettings settingsService)
     {
         Title = ResourcesLanguageManager.Instance.ResourceYamlView_Title.CurrentValue()!;
         _logger = logger;
         _yamlSerializer = yamlSerializer;
         _yamlValidationService = yamlValidationService;
+        SettingsService = settingsService;
         AttachValidationDocument(YamlDocument);
     }
 

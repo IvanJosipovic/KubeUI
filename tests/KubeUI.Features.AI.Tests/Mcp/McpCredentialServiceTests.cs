@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using KubeUI.App.Infrastructure.Mcp;
 using KubeUI.App.Options;
 using KubeUI.App.Services.Settings;
@@ -199,6 +201,23 @@ public sealed class McpCredentialServiceTests
 
         Should.NotThrow(() => credentials.Authenticate("unknown token"));
         credentials.Authenticate("unknown token").ShouldBeNull();
+    }
+
+    [Fact]
+    public void authenticate_ignores_grants_with_missing_cluster_scope()
+    {
+        const string token = "malformed-grant-token";
+        var settings = new Settings();
+        settings.McpExternalClientGrants.Add(new McpExternalClientGrant(
+            "missing-scope",
+            "missing scope",
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))),
+            DateTimeOffset.UtcNow,
+            null!));
+        var credentials = new McpCredentialService(new McpSettingsCredentialStore(CreateSettingsService(settings).Object));
+
+        Should.NotThrow(() => credentials.Authenticate(token));
+        credentials.Authenticate(token).ShouldBeNull();
     }
 
     private static Mock<ISettingsService> CreateSettingsService(Settings settings)

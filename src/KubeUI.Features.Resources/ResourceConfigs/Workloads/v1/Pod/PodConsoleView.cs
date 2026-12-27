@@ -1,10 +1,8 @@
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Xaml.Interactivity;
-using KubeUI.Controls.DependencyInjection;
 using KubeUI.Controls.Presentation;
 using KubeUI.Controls.Styles;
 using KubeUI.Features.Resources.Infrastructure;
-using KubeUI.Features.Resources.Settings;
 using KubeUI.Features.Resources.Workloads.v1.Pod.Behaviors;
 using SvcSystems.UI.Terminal;
 
@@ -20,8 +18,7 @@ public sealed class PodConsoleView : KubeUIView<PodConsoleViewModel>
         Interaction.GetBehaviors(this).Add(new PodConsoleConnectionBehavior());
 
         var root = new Grid();
-        foreach (var keyBinding in CodeFontSizeKeyBindings.Create(
-            ((IServiceProviderHost)Application.Current!).Services.GetRequiredService<IResourceAppearanceSettings>()))
+        foreach (var keyBinding in CodeFontSizeKeyBindings.Create(vm.SettingsService))
         {
             root.KeyBindings.Add(keyBinding);
         }

@@ -79,6 +79,8 @@ internal sealed class FileSettingsPersistence : ISettingsPersistence
 
 }
 
-[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(SettingsPersistenceData))]
 internal partial class SettingsPersistenceSourceGenerationContext : JsonSerializerContext { }

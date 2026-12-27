@@ -127,7 +127,9 @@ public sealed class AksClusterService : IAksClusterService
             }
 
             var decodedConfig = Encoding.UTF8.GetString(firstKubeConfig.Value);
-            var kubeConfig = _yamlSerializer.Deserialize<K8SConfiguration>(decodedConfig);
+            var kubeConfig = DeserializeKubeConfig(
+                decodedConfig,
+                text => _yamlSerializer.Deserialize<K8SConfiguration>(text));
             kubeConfig.FileName = string.Empty;
             NormalizeKubeConfigNames(kubeConfig, cluster.Name);
 
@@ -139,6 +141,14 @@ public sealed class AksClusterService : IAksClusterService
                 RequiresKubelogin = credentialKind == AksCredentialKind.User
             };
         });
+    }
+
+    internal static K8SConfiguration DeserializeKubeConfig(
+        string decodedConfig,
+        Func<string, K8SConfiguration?> deserialize)
+    {
+        return deserialize(decodedConfig)
+            ?? throw new InvalidOperationException("AKS returned a kubeconfig that could not be parsed.");
     }
 
     internal static async Task<T> TranslateCredentialUnavailableAsync<T>(Func<Task<T>> operation)

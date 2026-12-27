@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using Avalonia.Headless.XUnit;
 using k8s;
 using k8s.Models;
+using KubeUI.Features.Resources.Settings;
 using Microsoft.Extensions.Logging;
 using Shouldly;
 
@@ -144,13 +145,140 @@ public sealed class PodAttachTests
     }
 
     [AvaloniaFact]
+    public async Task concurrent_console_connections_open_only_one_websocket()
+    {
+        var services = Application.Current.GetTestServices();
+        var workspace = services.GetRequiredService<ClusterWorkspaceCatalog>().Clusters.Single();
+        workspace.Runtime.Name = "pod-console-race-test";
+        workspace.Runtime.Connected = true;
+        workspace.Runtime.Status = ClusterStatus.Connected;
+        var logger = services.GetRequiredService<ILogger<PodConsoleViewModel>>();
+        var settingsService = services.GetRequiredService<IResourceAppearanceSettings>();
+
+        V1Pod pod = new()
+        {
+            Metadata = new V1ObjectMeta
+            {
+                Name = "pod-1",
+                NamespaceProperty = "default",
+            },
+            Spec = new V1PodSpec
+            {
+                Containers =
+                [
+                    new V1Container
+                    {
+                        Name = "app",
+                    },
+                ],
+            },
+        };
+
+        var webSocketBuilder = new GatedWebSocketBuilder();
+        using var client = new k8s.Kubernetes(new KubernetesClientConfiguration { Host = "http://pod-console-race-test" })
+        {
+            CreateWebSocketBuilder = () => webSocketBuilder,
+        };
+
+        workspace.Runtime.Client = client;
+
+        using PodConsoleViewModel viewModel = new(logger, settingsService)
+        {
+            Cluster = workspace,
+            Object = pod,
+            ContainerName = "app",
+        };
+
+        var firstConnection = viewModel.ConnectAsync();
+        await webSocketBuilder.ConnectionAttempted.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var secondConnection = viewModel.ConnectAsync();
+
+        try
+        {
+            webSocketBuilder.ConnectionCount.ShouldBe(1);
+        }
+        finally
+        {
+            webSocketBuilder.CompleteConnections();
+            await Task.WhenAll(firstConnection, secondConnection)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task console_disposal_during_connection_disposes_websocket_without_writing_to_it()
+    {
+        var services = Application.Current.GetTestServices();
+        var workspace = services.GetRequiredService<ClusterWorkspaceCatalog>().Clusters.Single();
+        workspace.Runtime.Name = "pod-console-disconnect-test";
+        workspace.Runtime.Connected = true;
+        workspace.Runtime.Status = ClusterStatus.Connected;
+        var logger = services.GetRequiredService<ILogger<PodConsoleViewModel>>();
+        var settingsService = services.GetRequiredService<IResourceAppearanceSettings>();
+
+        V1Pod pod = new()
+        {
+            Metadata = new V1ObjectMeta
+            {
+                Name = "pod-1",
+                NamespaceProperty = "default",
+            },
+            Spec = new V1PodSpec
+            {
+                Containers =
+                [
+                    new V1Container
+                    {
+                        Name = "app",
+                    },
+                ],
+            },
+        };
+
+        using var webSocket = new TrackingWebSocket();
+        var webSocketBuilder = new GatedWebSocketBuilder(() => webSocket);
+        using var client = new k8s.Kubernetes(new KubernetesClientConfiguration { Host = "http://pod-console-disconnect-test" })
+        {
+            CreateWebSocketBuilder = () => webSocketBuilder,
+        };
+
+        workspace.Runtime.Client = client;
+
+        using PodConsoleViewModel viewModel = new(logger, settingsService)
+        {
+            Cluster = workspace,
+            Object = pod,
+            ContainerName = "app",
+        };
+
+        var connection = viewModel.ConnectAsync();
+
+        try
+        {
+            await webSocketBuilder.ConnectionAttempted.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            viewModel.Dispose();
+            webSocketBuilder.CompleteConnections();
+            await connection.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            webSocket.SendCallCount.ShouldBe(0);
+            webSocket.IsDisposed.ShouldBeTrue();
+        }
+        finally
+        {
+            webSocketBuilder.CompleteConnections();
+            await connection.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [AvaloniaFact]
     public void console_input_stops_after_stream_write_aborts()
     {
         var services = Application.Current.GetTestServices();
         var logger = services.GetRequiredService<ILogger<PodConsoleViewModel>>();
+        var settingsService = services.GetRequiredService<IResourceAppearanceSettings>();
         using var stream = new ThrowingWriteStream(new WebSocketException(WebSocketError.InvalidState));
 
-        using PodConsoleViewModel viewModel = new(logger);
+        using PodConsoleViewModel viewModel = new(logger, settingsService);
         viewModel.SetStreamsForTesting(stream: stream);
 
         viewModel.WriteInput("ls"u8.ToArray());
@@ -166,9 +294,10 @@ public sealed class PodAttachTests
     {
         var services = Application.Current.GetTestServices();
         var logger = services.GetRequiredService<ILogger<PodConsoleViewModel>>();
+        var settingsService = services.GetRequiredService<IResourceAppearanceSettings>();
         using var stream = new ThrowingWriteStream(new IOException());
 
-        using PodConsoleViewModel viewModel = new(logger);
+        using PodConsoleViewModel viewModel = new(logger, settingsService);
         viewModel.SetStreamsForTesting(refreshStream: stream);
 
         viewModel.SendResize(80, 24);
@@ -188,6 +317,7 @@ public sealed class PodAttachTests
         workspace.Runtime.Connected = true;
         workspace.Runtime.Status = ClusterStatus.Connected;
         var logger = services.GetRequiredService<ILogger<PodConsoleViewModel>>();
+        var settingsService = services.GetRequiredService<IResourceAppearanceSettings>();
 
         V1Pod pod = new()
         {
@@ -217,7 +347,7 @@ public sealed class PodAttachTests
 
         workspace.Runtime.Client = client;
 
-        using PodConsoleViewModel viewModel = new(logger)
+        using PodConsoleViewModel viewModel = new(logger, settingsService)
         {
             Cluster = workspace,
             Object = pod,
@@ -247,6 +377,94 @@ public sealed class PodAttachTests
     {
         Exec,
         Attach,
+    }
+
+    private sealed class GatedWebSocketBuilder : WebSocketBuilder
+    {
+        private readonly TaskCompletionSource _connectionGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _connectionAttempted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Func<WebSocket> _socketFactory;
+
+        public GatedWebSocketBuilder(Func<WebSocket>? socketFactory = null)
+        {
+            _socketFactory = socketFactory ?? (() => new FakeKubernetesWebSocket());
+        }
+
+        public int ConnectionCount { get; private set; }
+
+        public Task ConnectionAttempted => _connectionAttempted.Task;
+
+        public override async Task<WebSocket> BuildAndConnectAsync(Uri uri, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ConnectionCount++;
+            _connectionAttempted.TrySetResult();
+
+            await _connectionGate.Task.WaitAsync(cancellationToken);
+            return _socketFactory();
+        }
+
+        public void CompleteConnections()
+        {
+            _connectionGate.TrySetResult();
+        }
+    }
+
+    private sealed class TrackingWebSocket : WebSocket
+    {
+        public bool IsDisposed { get; private set; }
+
+        public int SendCallCount { get; private set; }
+
+        public override WebSocketCloseStatus? CloseStatus => null;
+
+        public override string? CloseStatusDescription => null;
+
+        public override WebSocketState State => IsDisposed ? WebSocketState.Closed : WebSocketState.Open;
+
+        public override string? SubProtocol => null;
+
+        public override void Abort()
+        {
+            IsDisposed = true;
+        }
+
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public override void Dispose()
+        {
+            IsDisposed = true;
+        }
+
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Close, true));
+        }
+
+        public override ValueTask<ValueWebSocketReceiveResult> ReceiveAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            return ValueTask.FromResult(new ValueWebSocketReceiveResult(0, WebSocketMessageType.Close, true));
+        }
+
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
+        {
+            SendCallCount++;
+            return Task.CompletedTask;
+        }
+
+        public override ValueTask SendAsync(ReadOnlyMemory<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken)
+        {
+            SendCallCount++;
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class ThrowingWriteStream(Exception exception)

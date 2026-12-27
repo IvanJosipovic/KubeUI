@@ -96,15 +96,14 @@ public sealed class Fluent : AvaloniaStyles
                 .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.AppFontFamilyResourceKey))
                 .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.AppFontSizeResourceKey)),
             new Style<CodeBlock>()
-                .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey)),
+                .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.CodeFontFamilyResourceKey))
+                .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.CodeFontSizeResourceKey)),
         };
 
         // Code inside markdown follows the same code font and user-configurable
         // console size as the YAML editor, console, and log views.
         styles.Add(CreateMarkdownCodeStyle(
             x => x.OfType<MarkdownRenderer>().Descendant().OfType<CodeInline>()));
-        styles.Add(CreateMarkdownCodeStyle(
-            x => x.OfType<MarkdownRenderer>().Descendant().OfType<CodeBlock>().Descendant().OfType<MarkdownTextBlock>()));
 
         return styles;
     }
@@ -119,11 +118,12 @@ public sealed class Fluent : AvaloniaStyles
 
     private static AvaloniaStyles CreateTypographyResources()
     {
+        var application = Application.Current ?? throw new InvalidOperationException("Application is required to initialize typography.");
         var styles = new AvaloniaStyles
         {
             Resources = new ResourceDictionary
             {
-                [Typography.AppFontFamilyResourceKey] = new FontFamily(Typography.AppFontFamilyName),
+                [Typography.AppFontFamilyResourceKey] = new FontFamily(Typography.AppFontFamilySource),
                 [Typography.AppFontSizeResourceKey] = Typography.DefaultAppFontSize,
                 [Typography.CodeFontFamilyResourceKey] = new FontFamily(Typography.CodeFontFamilyName),
                 [Typography.CodeFontSizeResourceKey] = Typography.DefaultCodeFontSize,
@@ -136,9 +136,14 @@ public sealed class Fluent : AvaloniaStyles
             .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.AppFontFamilyResourceKey))
             .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.AppFontSizeResourceKey)));
 
+        // Native popup roots do not reliably receive dynamic-resource size updates.
         styles.Add(new Style<MenuItem>()
             .Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(Typography.AppFontFamilyResourceKey))
-            .Setter(TextElement.FontSizeProperty, new DynamicResourceExtension(Typography.AppFontSizeResourceKey)));
+            .Setter(TextElement.FontSizeProperty, new CompiledBinding(
+                new CompiledBindingPathBuilder().StreamObservable<object?>().Build())
+            {
+                Source = application.GetResourceObservable(Typography.AppFontSizeResourceKey)
+            }));
 
         return styles;
     }

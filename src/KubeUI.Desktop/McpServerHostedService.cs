@@ -27,6 +27,15 @@ internal sealed class McpServerHostedService(
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (_port is < 1 or > 65535)
+        {
+            _desktopServices.GetRequiredService<McpServerState>().SetBoundPort(null);
+            _logger.LogWarning(
+                "The configured MCP port {Port} is outside the range 1-65535; continuing without MCP.",
+                _port);
+            return;
+        }
+
         var serverOptions = new KestrelServerOptions
         {
             ApplicationServices = _desktopServices,

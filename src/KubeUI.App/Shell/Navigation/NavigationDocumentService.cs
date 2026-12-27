@@ -39,6 +39,9 @@ internal sealed class NavigationDocumentService : IResourceNavigationService
         if (string.IsNullOrWhiteSpace(apiVersion) || string.IsNullOrWhiteSpace(kind))
             return false;
 
+        if (GetDocumentsDock() is null)
+            return false;
+
         var workspace = string.IsNullOrWhiteSpace(clusterName)
             ? _clusterCatalog.GetDefault()
             : _clusterCatalog.GetCluster(clusterName);
@@ -59,36 +62,41 @@ internal sealed class NavigationDocumentService : IResourceNavigationService
         if (config is null)
             return false;
 
-        await Dispatcher.UIThread.InvokeAsync(() => Open(new NavigationLink
+        return await Dispatcher.UIThread.InvokeAsync(() => TryOpen(new NavigationLink
         {
             Cluster = workspace,
             Name = config.Name,
             ResourceKind = config.Kind
         }));
-        return true;
     }
 
     public void Open(NavigationLink navigation, bool forceNewTab = false)
+        => TryOpen(navigation, forceNewTab);
+
+    private bool TryOpen(NavigationLink navigation, bool forceNewTab = false)
     {
+        if (GetDocumentsDock() is null)
+            return false;
+
         var config = ResolveConfig(navigation);
         if (config == null)
         {
             _logger.LogError("Unable to resolve resource navigation target for {Name}", navigation.Name);
-            return;
+            return false;
         }
 
         var existing = !forceNewTab ? FindExisting(navigation.Cluster, config.Kind) : null;
         if (existing != null)
         {
             Activate(existing);
-            return;
+            return true;
         }
 
         var document = Create(navigation.Cluster, config);
         if (document == null)
         {
             _logger.LogError("Unable to resolve resource list view model for {Name}", navigation.Name);
-            return;
+            return false;
         }
 
         if (forceNewTab)
@@ -97,6 +105,16 @@ internal sealed class NavigationDocumentService : IResourceNavigationService
         }
 
         _factory().AddToDocuments(document);
+        return true;
+    }
+
+    private IDocumentDock? GetDocumentsDock()
+    {
+        var documents = _factory().GetDockable<IDocumentDock>("Documents");
+        if (documents is null)
+            _logger.LogWarning("Cannot open a resource list before the Documents dock is initialized.");
+
+        return documents;
     }
 
     private IResourceConfig? ResolveConfig(NavigationLink navigation)

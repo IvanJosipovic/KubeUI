@@ -64,6 +64,10 @@ public sealed class PrometheusClientQueryRangeResponse
                 var timestamp = ReadTimestamp(ref reader);
 
                 reader.Read();
+                if (reader.TokenType is not JsonTokenType.String and not JsonTokenType.Null)
+                {
+                    throw new JsonException("Prometheus sample value must be a string or null.");
+                }
                 var rawValue = reader.GetString();
 
                 reader.Read();
@@ -77,7 +81,8 @@ public sealed class PrometheusClientQueryRangeResponse
                     "+Inf" => double.PositiveInfinity,
                     "-Inf" => double.NegativeInfinity,
                     null => 0d,
-                    _ => double.Parse(rawValue, CultureInfo.InvariantCulture),
+                    _ when double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedValue) => parsedValue,
+                    _ => throw new JsonException("Prometheus sample value is not a valid floating-point value."),
                 };
                 values.Add((timestamp, value));
             }

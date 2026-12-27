@@ -10,6 +10,7 @@ public static class Typography
     public const string TitleFontSizeResourceKey = "KubeUITitleFontSize";
     public const string MetadataFontSizeResourceKey = "KubeUIMetadataFontSize";
     public const string AppFontFamilyName = "Inter";
+    public const string AppFontFamilySource = "fonts:" + AppFontFamilyName + "#" + AppFontFamilyName + ", $Default";
     public const string CodeFontFamilyName = "Cascadia Mono";
     public const double DefaultAppFontSize = 13d;
     public const double DefaultCodeFontSize = 12d;

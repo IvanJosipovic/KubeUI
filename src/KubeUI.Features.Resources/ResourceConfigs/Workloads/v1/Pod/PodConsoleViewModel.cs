@@ -8,6 +8,7 @@ using k8s.Models;
 using KubeUI.Controls.Platform;
 using KubeUI.Controls.Presentation;
 using KubeUI.Features.Clusters.Workspace;
+using KubeUI.Features.Resources.Settings;
 using SvcSystems.UI.Terminal;
 
 namespace KubeUI.Features.Resources.Workloads.v1.Pod;
@@ -16,9 +17,14 @@ public sealed partial class PodConsoleViewModel : ViewModelBase, IClusterWorkspa
 {
     private readonly ILogger<PodConsoleViewModel> _logger;
 
-    public PodConsoleViewModel(ILogger<PodConsoleViewModel> logger)
+    internal IResourceAppearanceSettings SettingsService { get; }
+
+    public PodConsoleViewModel(
+        ILogger<PodConsoleViewModel> logger,
+        IResourceAppearanceSettings settingsService)
     {
         _logger = logger;
+        SettingsService = settingsService;
         Title = ResourcesLanguageManager.Instance.PodConsoleView_Title.CurrentValue()!;
 
         Model.UserInput += Input;
@@ -51,30 +57,62 @@ public sealed partial class PodConsoleViewModel : ViewModelBase, IClusterWorkspa
     private Stream? _stream;
     private Stream? _refreshStream;
     private Task? _runner;
+    private Task? _connectionTask;
     private CancellationTokenSource? _readerCancellation;
     private bool _disconnected;
 
     internal bool IsDisconnected => _disconnected;
 
-    public async Task ConnectAsync()
+    public Task ConnectAsync()
     {
         if (_webSocket != null || _disconnected)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        _webSocket = await OpenConnectionAsync().ConfigureAwait(false);
+        if (_connectionTask != null)
+        {
+            return _connectionTask;
+        }
 
-        _streamDemuxer = new StreamDemuxer(_webSocket);
-        _streamDemuxer.Start();
+        TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _connectionTask = completion.Task;
+        _ = CompleteConnectionAsync(completion);
+        return completion.Task;
+    }
 
-        _stream = _streamDemuxer.GetStream(ChannelIndex.StdOut, ChannelIndex.StdIn);
-        _refreshStream = _streamDemuxer.GetStream(null, ChannelIndex.Resize);
+    private async Task CompleteConnectionAsync(TaskCompletionSource completion)
+    {
+        try
+        {
+            var webSocket = await OpenConnectionAsync().ConfigureAwait(false);
 
-        SendResize(Model.Terminal.Cols, Model.Terminal.Rows);
+            if (_disconnected)
+            {
+                webSocket.Dispose();
+                completion.TrySetResult();
+                return;
+            }
 
-        _readerCancellation = new CancellationTokenSource();
-        _runner = Task.Run(() => ReadConsoleOutputAsync(_stream, _readerCancellation.Token));
+            _webSocket = webSocket;
+
+            _streamDemuxer = new StreamDemuxer(webSocket);
+            _streamDemuxer.Start();
+
+            _stream = _streamDemuxer.GetStream(ChannelIndex.StdOut, ChannelIndex.StdIn);
+            _refreshStream = _streamDemuxer.GetStream(null, ChannelIndex.Resize);
+
+            SendResize(Model.Terminal.Cols, Model.Terminal.Rows);
+
+            _readerCancellation = new CancellationTokenSource();
+            _runner = Task.Run(() => ReadConsoleOutputAsync(_stream, _readerCancellation.Token));
+            completion.TrySetResult();
+        }
+        catch (Exception ex)
+        {
+            _connectionTask = null;
+            completion.TrySetException(ex);
+        }
     }
 
     internal void SetStreamsForTesting(Stream? stream = null, Stream? refreshStream = null)

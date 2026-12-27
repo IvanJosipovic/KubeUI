@@ -588,17 +588,25 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
                 var match = _chartMatches.FirstOrDefault(item => item.Reference == value);
                 if (match is not null)
                 {
-                    SelectedRepository = value[..value.IndexOf('/')];
-                    AvailableCharts.Clear();
-                    foreach (var item in _chartMatches)
+                    var separator = value.IndexOf('/');
+                    if (separator <= 0)
                     {
-                        if (item.Reference == $"{SelectedRepository}/{item.ChartName}" && !AvailableCharts.Contains(item.ChartName))
-                        {
-                            AvailableCharts.Add(item.ChartName);
-                        }
+                        SelectedChart = match.ChartName;
                     }
+                    else
+                    {
+                        SelectedRepository = value[..separator];
+                        AvailableCharts.Clear();
+                        foreach (var item in _chartMatches)
+                        {
+                            if (item.Reference == $"{SelectedRepository}/{item.ChartName}" && !AvailableCharts.Contains(item.ChartName))
+                            {
+                                AvailableCharts.Add(item.ChartName);
+                            }
+                        }
 
-                    SelectedChart = match.ChartName;
+                        SelectedChart = match.ChartName;
+                    }
                 }
                 else
                 {

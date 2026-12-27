@@ -43,7 +43,12 @@ public sealed partial class V1CustomResourceDefinitionConfig : ResourceConfig<V1
             {
                 Key = "version",
                 Name = ResourcesLanguageManager.Instance.V1CustomResourceDefinitionConfig_Version.CurrentValue()!,
-                Field = x => x.Spec.Versions.First(x => x.Storage).Name,
+                Field = x =>
+                {
+                    var versions = x.Spec?.Versions;
+                    var version = versions?.FirstOrDefault(item => item.Storage) ?? versions?.FirstOrDefault();
+                    return version?.Name ?? string.Empty;
+                },
             },
             new ResourceListColumn<V1CustomResourceDefinition, string>()
             {

@@ -924,6 +924,12 @@ public sealed partial class PodLogsViewModel : ViewModelBase, IDisposable, IPodL
         HashSet<string> selectedIdentities = new(
             SelectedScopeItems.Select(static scope => BuildScopeIdentity(scope.Resource, scope.ResourceKind)),
             StringComparer.Ordinal);
+        if (!_scopeItems.Any(scope => selectedIdentities.Contains(BuildScopeIdentity(scope.Resource, scope.ResourceKind))))
+        {
+            ClearScopes(updateSelection: true);
+            return;
+        }
+
         var removed = 0;
         for (var scopeIndex = _scopeItems.Count - 1; scopeIndex >= 0; scopeIndex--)
         {

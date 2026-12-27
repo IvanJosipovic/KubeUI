@@ -44,7 +44,11 @@ public static class Utilities
 
                             if (status != null)
                             {
-                                Dispatcher.UIThread.Post(() => notificationManage.Show(new Notification(status.Reason, status.Message + "\n\n" + status?.Details?.Causes?.Select(x => x.Message).Aggregate((x, y) => x + "\n" + y) ?? "", type, TimeSpan.FromSeconds(30))));
+                                var causes = status.Details?.Causes?
+                                    .Select(static cause => cause.Message)
+                                    .Where(static message => !string.IsNullOrWhiteSpace(message)) ?? [];
+                                var detail = status.Message + "\n\n" + string.Join("\n", causes);
+                                Dispatcher.UIThread.Post(() => notificationManage.Show(new Notification(status.Reason, detail, type, TimeSpan.FromSeconds(30))));
                             }
                         }
                         else
