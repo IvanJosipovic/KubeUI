@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Styling;
@@ -40,6 +42,14 @@ public sealed class SharedControlStylesHostTests
 
             var selectedItemList = picker.GetVisualDescendants().OfType<MultiComboBoxSelectedItemList>().Single();
             Interaction.GetBehaviors(selectedItemList).ShouldNotBeNull().ShouldNotBeEmpty();
+            var position = selectedItemList.TranslatePoint(
+                new Point(selectedItemList.Bounds.Width / 2, selectedItemList.Bounds.Height / 2),
+                window);
+            position.ShouldNotBeNull();
+            window.MouseDown(position.Value, MouseButton.Left);
+            window.MouseUp(position.Value, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            picker.IsDropDownOpen.ShouldBeTrue();
             editor.Background.ShouldBeOfType<ImmutableSolidColorBrush>().Color.ShouldNotBe(Colors.Transparent);
             var lightEditorColor = ((ImmutableSolidColorBrush)editor.Background!).Color;
 

@@ -52,6 +52,7 @@ public sealed class VisualizationNamespacePickerTests
         scroll.Offset.X.ShouldBeGreaterThan(0);
         link.TranslatePoint(new Point(link.Bounds.Width, 0), scroll)!.Value.X
             .ShouldBeLessThanOrEqualTo(scroll.Bounds.Width);
+        TestScreenshot.CaptureIfEnabled(window, "VisualizationToolbar_Narrow");
     }
 
     [AvaloniaFact]
@@ -67,8 +68,7 @@ public sealed class VisualizationNamespacePickerTests
 
         var picker = view.GetVisualDescendants().OfType<MultiComboBox>()
             .Single(control => ReferenceEquals(control.ItemsSource, viewModel.ResourceTypes));
-        var namespacePicker = view.GetVisualDescendants().OfType<NamespaceScopePicker>().Single()
-            .GetVisualDescendants().OfType<MultiComboBox>().Single();
+        var namespacePicker = view.GetVisualDescendants().OfType<NamespaceScopePicker>().Single();
         for (var i = 0; i < 20; i++)
         {
             var type = $"ResourceType{i}";
@@ -80,7 +80,6 @@ public sealed class VisualizationNamespacePickerTests
         window.UpdateLayout();
 
         picker.SelectedItems!.Count.ShouldBe(20);
-        picker.MaxHeight.ShouldBe(namespacePicker.MaxHeight);
         picker.Bounds.Height.ShouldBeLessThanOrEqualTo(namespacePicker.Bounds.Height);
     }
 
@@ -103,7 +102,7 @@ public sealed class VisualizationNamespacePickerTests
         picker.IsEffectivelyVisible.ShouldBeTrue();
         picker.IsSelectionEnabled.ShouldBeFalse();
         picker.IsLinkEnabled.ShouldBeFalse();
-        picker.GetVisualDescendants().OfType<MultiComboBox>().Single().IsEffectivelyEnabled.ShouldBeFalse();
+        picker.GetVisualDescendants().OfType<TextBox>().Single().IsEffectivelyEnabled.ShouldBeFalse();
         picker.GetVisualDescendants().OfType<ToggleButton>().Single().IsEffectivelyEnabled.ShouldBeFalse();
         picker.SelectedNamespaces.ShouldBeSameAs(viewModel.SelectedNamespaces);
         viewModel.SelectedNamespaces.Single().Metadata.Name.ShouldBe("scoped");

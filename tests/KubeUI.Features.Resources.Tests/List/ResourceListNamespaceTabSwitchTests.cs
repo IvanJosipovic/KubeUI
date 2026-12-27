@@ -1,11 +1,14 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DynamicData;
 using k8s.Models;
+using KubeUI.Features.Clusters.Presentation;
 using Shouldly;
-using Ursa.Controls;
 
 namespace KubeUI.Features.Resources.Tests.List;
 
@@ -34,26 +37,35 @@ public sealed class ResourceListNamespaceTabSwitchTests
 
         // First tab: select a namespace filter through the rendered dropdown.
         window.Content = firstView;
-        var firstPicker = await WaitForControlAsync<MultiComboBox>(firstView);
+        var firstPicker = await WaitForControlAsync<NamespaceScopePicker>(firstView);
         firstPicker.IsDropDownOpen = true;
-        await WaitForAsync(() => firstPicker.ContainerFromItem(teamA) is MultiComboBoxItem);
-        var teamAItem = (MultiComboBoxItem)firstPicker.ContainerFromItem(teamA)!;
-        teamAItem.IsSelected = true;
+        Dispatcher.UIThread.RunJobs();
+        firstPicker.GetVisualDescendants().OfType<TextBox>().Single().Focus();
+        window.KeyTextInput("team-a");
+        Dispatcher.UIThread.RunJobs();
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
         await WaitForAsync(() => cluster.SelectedNamespaces.Contains(teamA));
         firstPicker.IsDropDownOpen = false;
         await WaitForAsync(() => firstViewModel.ItemCount == 1);
 
         // Switch to the second tab and clear the shared, linked filter there.
         window.Content = secondView;
-        var secondPicker = await WaitForControlAsync<MultiComboBox>(secondView);
-        secondPicker.Clear();
+        await WaitForControlAsync<NamespaceScopePicker>(secondView);
+        Dispatcher.UIThread.RunJobs();
+        var clear = secondView.GetVisualDescendants().OfType<Button>()
+            .Single(button => Equals(ToolTip.GetTip(button), "Clear namespace selection"));
+        await WaitForAsync(() => clear.IsEffectivelyEnabled);
+        clear.Command!.Execute(null);
         await WaitForAsync(() => cluster.SelectedNamespaces.Count == 0);
         await WaitForAsync(() => secondViewModel.ItemCount == 2);
 
         // Switch back and open the first tab's dropdown again. The cleared filter must stay cleared.
         window.Content = firstView;
+        firstPicker.Focus();
         firstPicker.IsDropDownOpen = true;
-        await WaitForAsync(() => firstPicker.ContainerFromItem(teamA) is MultiComboBoxItem);
+        firstPicker.GetVisualDescendants().OfType<TextBox>().Single().IsFocused.ShouldBeFalse();
+        await WaitForAsync(() => firstPicker.IsDropDownOpen);
         TestScreenshot.CaptureIfEnabled(window, "NamespaceFilter_AfterSwitchBack");
 
         cluster.SelectedNamespaces.ShouldBeEmpty();
