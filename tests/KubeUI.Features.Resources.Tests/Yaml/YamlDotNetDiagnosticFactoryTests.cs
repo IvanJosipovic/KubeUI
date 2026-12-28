@@ -82,4 +82,21 @@ public sealed class YamlDotNetDiagnosticFactoryTests
         diagnostic.StartColumn.ShouldBe(1);
         diagnostic.Severity.ShouldBe(YamlDiagnosticSeverity.Error);
     }
+
+    [Fact]
+    public void Create_falls_back_when_the_json_path_does_not_exist_in_yaml()
+    {
+        const string message = "Invalid value at $.spec.missing";
+        JsonException exception = new(
+            message,
+            "$.spec.missing",
+            lineNumber: null,
+            bytePositionInLine: null);
+
+        var diagnostic = YamlDotNetDiagnosticFactory.Create("spec: value", exception).ShouldHaveSingleItem();
+
+        diagnostic.Message.ShouldBe(message);
+        diagnostic.StartLine.ShouldBe(1);
+        diagnostic.StartColumn.ShouldBe(1);
+    }
 }
