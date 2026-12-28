@@ -20,7 +20,21 @@ public sealed partial class V2HorizontalPodAutoscalerConfig : ResourceConfig<V2H
             {
                 Key = "metrics",
                 Name = ResourcesLanguageManager.Instance.V2HorizontalPodAutoscalerConfig_Metrics.CurrentValue()!,
-                Field = x => x.Spec?.Metrics is { Count: > 0 } metrics ? string.Join(", ", metrics.Select(metric => metric.Type + (metric.Resource?.Name is { Length: > 0 } name ? "/" + name : ""))) : "",
+                Field = x => x.Spec?.Metrics is { Count: > 0 } metrics
+                    ? string.Join(", ", metrics.Select(static metric =>
+                    {
+                        var name = metric.Type switch
+                        {
+                            "Resource" => metric.Resource?.Name,
+                            "ContainerResource" => metric.ContainerResource?.Name,
+                            "External" => metric.External?.Metric?.Name,
+                            "Object" => metric.ObjectProperty?.Metric?.Name,
+                            "Pods" => metric.Pods?.Metric?.Name,
+                            _ => null,
+                        };
+                        return string.IsNullOrEmpty(name) ? metric.Type : $"{metric.Type}/{name}";
+                    }))
+                    : string.Empty,
             },
             new ResourceListColumn<V2HorizontalPodAutoscaler, int>()
             {

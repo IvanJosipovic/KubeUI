@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using k8s;
 using k8s.Models;
+using KubernetesClient.Informer.Client;
 using KubeUI.Kubernetes.Serialization;
 using Shouldly;
 
@@ -350,6 +351,47 @@ public sealed class FakeKubernetesHttpApiTests
             TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Newly_registered_cluster_scoped_types_are_advertised_with_cluster_scope()
+    {
+        using var api = new FakeKubernetesHttpApi();
+        api.Register<V1CertificateSigningRequest>();
+        api.Register<V1beta1ClusterTrustBundle>();
+        api.Register<V1VolumeAttributesClass>();
+        api.Register<V1DeviceClass>();
+        api.Register<V1ResourceSlice>();
+
+        using var client = new HttpClient(api)
+        {
+            BaseAddress = new Uri("http://fake-kubernetes"),
+        };
+
+        await AssertClusterScoped<V1CertificateSigningRequest>(client);
+        await AssertClusterScoped<V1beta1ClusterTrustBundle>(client);
+        await AssertClusterScoped<V1VolumeAttributesClass>(client);
+        await AssertClusterScoped<V1DeviceClass>(client);
+        await AssertClusterScoped<V1ResourceSlice>(client);
+
+        static async Task AssertClusterScoped<T>(HttpClient client)
+            where T : IKubernetesObject<V1ObjectMeta>, new()
+        {
+            var api = GroupApiVersionKind.From<T>();
+            using var response = await client.GetAsync(
+                $"/apis/{api.Group}/{api.ApiVersion}",
+                TestContext.Current.CancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            using var document = await JsonDocument.ParseAsync(
+                await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken),
+                cancellationToken: TestContext.Current.CancellationToken);
+            var resource = document.RootElement.GetProperty("resources")
+                .EnumerateArray()
+                .Single(item => item.GetProperty("name").GetString() == api.PluralName);
+
+            resource.GetProperty("namespaced").GetBoolean().ShouldBeFalse();
+        }
     }
 
     [Fact]

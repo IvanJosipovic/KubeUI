@@ -558,8 +558,9 @@ public class NavigationViewModelTests
         await WaitForAsync(() => FindResourceLinks(node.NavigationItems, providerKind).Count == 2);
         var initialLinks = FindResourceLinks(node.NavigationItems, providerKind);
         var canonical = initialLinks.Single(link => link.Id == GetCanonicalLinkId(workspace, providerKind));
-        var sectionAlias = initialLinks.Single(link => link != canonical);
         var section = FindNavigationItem(node.NavigationItems, item => item.Name == "Crossplane").ShouldNotBeNull();
+        var sectionAlias = FindResourceLinks(section.NavigationItems, providerKind)
+            .Single(link => link != canonical);
         var group = section.NavigationItems.Single();
         section.IsExpanded = true;
         group.IsExpanded = true;

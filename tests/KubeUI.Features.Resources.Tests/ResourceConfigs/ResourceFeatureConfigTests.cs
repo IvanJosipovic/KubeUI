@@ -1012,6 +1012,31 @@ public sealed class ResourceFeatureConfigTests
     }
 
     [AvaloniaFact]
+    public void hpa_metrics_use_each_metric_type_source_name()
+    {
+        var autoscaler = new V2HorizontalPodAutoscaler
+        {
+            Spec = new V2HorizontalPodAutoscalerSpec
+            {
+                Metrics =
+                [
+                    new V2MetricSpec { Type = "Resource", Resource = new V2ResourceMetricSource { Name = "cpu" } },
+                    new V2MetricSpec { Type = "ContainerResource", ContainerResource = new V2ContainerResourceMetricSource { Name = "memory" } },
+                    new V2MetricSpec { Type = "External", External = new V2ExternalMetricSource { Metric = new V2MetricIdentifier { Name = "queue-depth" } } },
+                    new V2MetricSpec { Type = "Object", ObjectProperty = new V2ObjectMetricSource { Metric = new V2MetricIdentifier { Name = "requests" } } },
+                    new V2MetricSpec { Type = "Pods", Pods = new V2PodsMetricSource { Metric = new V2MetricIdentifier { Name = "packets" } } },
+                ],
+            },
+        };
+        var column = ResolveConfig<V2HorizontalPodAutoscalerConfig>()
+            .Columns()
+            .Single(item => item.Key == "metrics");
+
+        ((ResourceListColumn<V2HorizontalPodAutoscaler, string>)column).Field(autoscaler)
+            .ShouldBe("Resource/cpu, ContainerResource/memory, External/queue-depth, Object/requests, Pods/packets");
+    }
+
+    [AvaloniaFact]
     public void persistent_volume_claim_size_column_accepts_missing_storage_request()
     {
         var claim = new V1PersistentVolumeClaim
