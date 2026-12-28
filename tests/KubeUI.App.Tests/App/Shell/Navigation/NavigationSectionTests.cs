@@ -667,6 +667,56 @@ public sealed class NavigationSectionTests
             ["Cilium", "cilium.io", "api.cilium.io", "policy.api.cilium.io"]);
     }
 
+    [Theory]
+    [InlineData("Application", true)]
+    [InlineData("ApplicationSet", true)]
+    [InlineData("AppProject", true)]
+    [InlineData("Rollout", false)]
+    [InlineData("Workflow", false)]
+    public void gitops_provider_matches_only_argocd_kinds(string kind, bool expected)
+    {
+        var provider = new GitOpsNavigationSectionProvider();
+        provider.Section.Id.ShouldBe(GitOpsNavigationSectionProvider.SectionId);
+        provider.Section.Name.ShouldBe("GitOps");
+        provider.Section.Order.ShouldBe(NavigationSectionOrder.BeforeCustomResources);
+        provider.Section.Order.ShouldBeLessThan(NavigationSections.CustomResources.Order);
+
+        var placement = provider.Place(CreateResourceConfig("argoproj.io", kind: kind));
+
+        (placement is not null).ShouldBe(expected);
+        if (expected)
+        {
+            placement!.SectionId.ShouldBe(GitOpsNavigationSectionProvider.SectionId);
+            placement.Groups.Select(group => group.Name).ShouldBe(["Argo CD"]);
+        }
+    }
+
+    [Theory]
+    [InlineData("source.toolkit.fluxcd.io", "Sources", 0)]
+    [InlineData("kustomize.toolkit.fluxcd.io", "Kustomize", 10)]
+    [InlineData("helm.toolkit.fluxcd.io", "Helm", 20)]
+    [InlineData("image.toolkit.fluxcd.io", "Image Automation", 30)]
+    [InlineData("notification.toolkit.fluxcd.io", "Notifications", 40)]
+    public void gitops_provider_groups_flux_by_toolkit_area(string group, string category, int order)
+    {
+        var provider = new GitOpsNavigationSectionProvider();
+
+        var placement = provider.Place(CreateResourceConfig(group));
+
+        placement.ShouldNotBeNull().SectionId.ShouldBe(GitOpsNavigationSectionProvider.SectionId);
+        placement.Groups.Select(item => item.Name).ShouldBe(["Flux CD", category]);
+        placement.Groups[1].Order.ShouldBe(order);
+    }
+
+    [Fact]
+    public void gitops_provider_ignores_unrecognized_groups()
+    {
+        var provider = new GitOpsNavigationSectionProvider();
+
+        provider.Place(CreateResourceConfig("source.example.fluxcd.io")).ShouldBeNull();
+        provider.Place(CreateResourceConfig("fluxcd.io")).ShouldBeNull();
+    }
+
     private static IEnumerable<NavigationLink> GetResourceLinks(NavigationItem root)
     {
         foreach (var item in root.NavigationItems)
@@ -683,12 +733,12 @@ public sealed class NavigationSectionTests
         }
     }
 
-    private static IResourceConfig CreateResourceConfig(string? group, string apiVersion = "v1")
+    private static IResourceConfig CreateResourceConfig(string? group, string apiVersion = "v1", string kind = "TestResource")
     {
         var config = new Mock<IResourceConfig>();
         // A null group is intentional: navigation providers must not treat it as a custom-resource group.
         config.SetupGet(resource => resource.Kind)
-            .Returns(new GroupApiVersionKind(group!, apiVersion, "TestResource", "testresources"));
+            .Returns(new GroupApiVersionKind(group!, apiVersion, kind, "testresources"));
         return config.Object;
     }
 

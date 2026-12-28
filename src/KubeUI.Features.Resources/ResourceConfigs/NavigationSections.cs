@@ -46,7 +46,10 @@ public static class NavigationSections
 
     /// <summary>Gets the Custom Resources section.</summary>
     public static NavigationSection CustomResources { get; } = new(
-        CustomResourcesId, ResourcesLanguageManager.Instance.ResourceConfig_Category_CustomResourceDefinitions.CurrentValue()!, 14, null);
+        CustomResourcesId, ResourcesLanguageManager.Instance.ResourceConfig_Category_CustomResourceDefinitions.CurrentValue()!, 15, null);
+
+    /// <summary>Order used by navigation sections immediately before custom resources.</summary>
+    public static int BeforeCustomResourcesOrder => CustomResources.Order - 1;
 
     /// <summary>Order used by navigation sections that follow the custom resources section.</summary>
     public static int AfterCustomResourcesOrder => CustomResources.Order + 1;
