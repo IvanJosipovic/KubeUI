@@ -27,6 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <AvaloniaResource Include="Assets\gateway-api\*.svg" />
     <AdditionalFiles Include="Assets\Resources*.json" />
     <Watch Include="Assets\Resources*.json" />
   </ItemGroup>

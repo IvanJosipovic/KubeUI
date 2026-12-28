@@ -30,7 +30,7 @@ public sealed partial class V1StorageClassConfig : ResourceConfig<V1StorageClass
             new ResourceListColumn<V1StorageClass, string>()
             {
                 Key = "default",
-                Name = ResourcesLanguageManager.Instance.V1StorageClassConfig_Default.CurrentValue()!, // "storageclass.kubernetes.io/is-default-class":"true"
+                Name = ResourcesLanguageManager.Instance.V1StorageClassConfig_Default.CurrentValue()!,
                 Field = x => x.Metadata.Annotations?.ContainsKey("storageclass.kubernetes.io/is-default-class") == true ?
                                 x.Metadata.Annotations["storageclass.kubernetes.io/is-default-class"] : "false",
             },

@@ -9,6 +9,8 @@ namespace KubeUI.Features.GatewayApi;
 /// </summary>
 internal abstract class GatewayApiCustomResourceConfig : CustomResourceConfig
 {
+    public const string IconAssetPath = "avares://KubeUI.Features.GatewayApi/Assets/gateway-api/gateway-api.svg";
+
     /// <summary>Gets the stable Gateway API group.</summary>
     public const string StableGroup = "gateway.networking.k8s.io";
 
@@ -16,6 +18,9 @@ internal abstract class GatewayApiCustomResourceConfig : CustomResourceConfig
     public const string ExperimentalGroup = "gateway.networking.x-k8s.io";
 
     private NavigationPlacement? _cachedNavigation;
+
+    /// <inheritdoc />
+    protected override bool IncludeAdditionalPrinterColumns => false;
 
     /// <inheritdoc />
     public override NavigationPlacement Navigation
@@ -32,7 +37,7 @@ internal abstract class GatewayApiCustomResourceConfig : CustomResourceConfig
                 _cachedNavigation = NavigationPlacement.InSection(
                     NavigationSectionIds.Network,
                     [
-                        new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 0, null),
+                        new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 10, null, IconAssetPath),
                         new NavigationGroup("experimental", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_ExperimentalGroup.CurrentValue()!, int.MaxValue, Icon.Beaker),
                     ]);
             }
@@ -40,7 +45,7 @@ internal abstract class GatewayApiCustomResourceConfig : CustomResourceConfig
             {
                 _cachedNavigation = NavigationPlacement.InSection(
                     NavigationSectionIds.Network,
-                    [new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 0, null)]);
+                    [new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 10, null, IconAssetPath)]);
             }
 
             return _cachedNavigation;

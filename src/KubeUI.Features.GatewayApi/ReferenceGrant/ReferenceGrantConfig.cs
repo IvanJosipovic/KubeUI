@@ -1,3 +1,4 @@
+using k8s.Models;
 using KubeUI.Features.Resources;
 using KubeUI.Kubernetes;
 
@@ -22,4 +23,13 @@ internal sealed class ReferenceGrantConfig : GatewayApiCustomResourceConfig
                 - group: ''
                   kind: Service
             """;
+
+
+    protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
+    {
+        return [
+            GatewayApiColumns.Text("from", GatewayApiLanguageManager.Instance.GatewayApiColumns_From.CurrentValue()!, ".spec.from"),
+            GatewayApiColumns.Text("to", GatewayApiLanguageManager.Instance.GatewayApiColumns_To.CurrentValue()!, ".spec.to"),
+        ];
+    }
 }

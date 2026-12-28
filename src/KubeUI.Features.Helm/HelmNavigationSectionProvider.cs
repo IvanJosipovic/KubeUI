@@ -23,13 +23,7 @@ public sealed class HelmNavigationSectionProvider : INavigationSectionProvider
     /// <summary>Creates the Helm navigation section.</summary>
     public HelmNavigationSectionProvider()
     {
-        Section = new NavigationSection(
-            "helm",
-            HelmLanguageManager.Instance.HelmNavigationSectionProvider_SectionTitle.CurrentValue()!,
-            NavigationSectionOrder.AfterCustomResources,
-            null,
-            IconAssetPath,
-            IconDarkAssetPath);
+        Section = NavigationSections.Integrations;
 
         Documents =
         [
@@ -74,9 +68,22 @@ public sealed class HelmNavigationSectionProvider : INavigationSectionProvider
 
     public NavigationSection Section { get; }
 
+    public NavigationPlacement DocumentPlacement => NavigationPlacement.InSection(
+        Section.Id,
+        [CreateHelmGroup()]);
+
     public IReadOnlyList<NavigationDocument> Documents { get; }
 
     public NavigationPlacement? Place(IResourceConfig resource) => null;
+
+    private static NavigationGroup CreateHelmGroup()
+        => new(
+            "helm",
+            HelmLanguageManager.Instance.HelmNavigationSectionProvider_SectionTitle.CurrentValue()!,
+            10,
+            null,
+            IconAssetPath,
+            IconDarkAssetPath);
 
     private static bool IsAvailable(ClusterWorkspace cluster) => cluster.Runtime.Connected;
 }

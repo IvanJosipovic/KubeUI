@@ -56,6 +56,7 @@ public partial class ResourceListViewModel<[DynamicallyAccessedMembers(Dynamical
     private DynamicTableViewSource<T, ResourceCacheKey>? _tableSource;
     private INotifyCollectionChanged? _itemsNotifications;
     private ResourceCacheKey[]? _selectionRuntimeState;
+    private IClusterMetrics? _subscribedMetrics;
 
     public IDynamicTableViewSource TableSource => _tableSource ?? throw new InvalidOperationException("Resource list source has not been initialized.");
 
@@ -144,6 +145,7 @@ public partial class ResourceListViewModel<[DynamicallyAccessedMembers(Dynamical
     public void InitializeResource(ClusterWorkspace cluster, GroupApiVersionKind kind)
     {
         UnsubscribeFromSelectedNamespaces();
+        UnsubscribeFromMetrics();
         if (_itemsNotifications is not null)
         {
             _itemsNotifications.CollectionChanged -= ItemsOnCollectionChanged;
@@ -160,6 +162,7 @@ public partial class ResourceListViewModel<[DynamicallyAccessedMembers(Dynamical
         Cluster = cluster;
         _kind = kind;
         ResourceConfig = Cluster.GetResourceConfig<T>(kind);
+        SubscribeToMetrics();
         Title = kind.Kind.Humanize(LetterCasing.Title).Pluralize();
         Id = Cluster.Runtime.Name + "-" + kind;
         var seedTask = ResourceConfig.SeedResource();
@@ -201,6 +204,7 @@ public partial class ResourceListViewModel<[DynamicallyAccessedMembers(Dynamical
         _tableSource.SelectionModel.SelectionChanged += SelectionModelOnSelectionChanged;
         _tableSource.SetSort(sorts.ToArray());
         _tableSource.SearchText = SearchQuery;
+        UpdateColumnsForMetrics();
         SetNamespaceFilter();
         SubscribeToItems();
         OnPropertyChanged(nameof(TableSource));
@@ -258,6 +262,88 @@ public partial class ResourceListViewModel<[DynamicallyAccessedMembers(Dynamical
         SetNamespaceFilter();
     }
 
+    private void SubscribeToMetrics()
+    {
+        UnsubscribeFromMetrics();
+        _subscribedMetrics = Cluster.Runtime.Metrics;
+        _subscribedMetrics.PropertyChanged += OnMetricsPropertyChanged;
+    }
+
+    private void UnsubscribeFromMetrics()
+    {
+        if (_subscribedMetrics is null)
+            return;
+
+        _subscribedMetrics.PropertyChanged -= OnMetricsPropertyChanged;
+        _subscribedMetrics = null;
+    }
+
+    private void OnMetricsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(IClusterMetrics.IsMetricsAvailable))
+            return;
+
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(UpdateColumnsForMetrics);
+            return;
+        }
+
+        UpdateColumnsForMetrics();
+    }
+
+    private void UpdateColumnsForMetrics()
+    {
+        if (_tableSource is null || ResourceConfig is null)
+            return;
+
+        var definitions = ResourceConfig.Columns();
+        var availableKeys = definitions.Select(static column => column.Key).ToHashSet(StringComparer.Ordinal);
+        var retainedSorts = _tableSource.SortDescriptors
+            .Where(sort => availableKeys.Contains(sort.ColumnKey))
+            .ToArray();
+        var retainedFilters = _tableSource.FilterDescriptors
+            .Where(filter => availableKeys.Contains(filter.ColumnKey))
+            .ToArray();
+        var hasRemovedColumn = _tableSource.Columns.Any(column => !availableKeys.Contains(column.Key));
+
+        if (hasRemovedColumn)
+        {
+            _tableSource.SetSort(retainedSorts);
+            _tableSource.ClearFilters();
+            foreach (var filter in retainedFilters)
+                _tableSource.SetFilter(filter);
+        }
+
+        for (var index = _tableSource.Columns.Count - 1; index >= 0; index--)
+        {
+            if (!availableKeys.Contains(_tableSource.Columns[index].Key))
+                _tableSource.Columns.RemoveAt(index);
+        }
+
+        for (var index = 0; index < definitions.Count; index++)
+        {
+            var definition = definitions[index];
+            if (_tableSource.Columns.Any(column => column.Key == definition.Key))
+                continue;
+
+            try
+            {
+                var cellTemplate = definition.CustomControl is null ? null : CreateCellTemplate(definition);
+                if (definition.CreateDynamicTableViewColumn(cellTemplate) is not DynamicTableViewColumn<T> column)
+                    throw new InvalidOperationException($"Column '{definition.Key}' has an incompatible row type.");
+
+                _tableSource.Columns.Insert(Math.Min(index, _tableSource.Columns.Count), column);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Unable to generate resource column {ColumnKey}", definition.Key);
+            }
+        }
+
+        _resourceColumns = definitions;
+    }
+
     private void SetNamespaceFilter()
     {
         if (!Dispatcher.UIThread.CheckAccess())
@@ -303,6 +389,7 @@ public partial class ResourceListViewModel<[DynamicallyAccessedMembers(Dynamical
             _itemsNotifications = null;
         }
         UnsubscribeFromSelectedNamespaces();
+        UnsubscribeFromMetrics();
         GC.SuppressFinalize(this);
     }
 

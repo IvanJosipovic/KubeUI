@@ -289,6 +289,17 @@ public abstract partial class ResourceConfigBase<[DynamicallyAccessedMembers(Dyn
         };
     }
 
+    /// <summary>Creates the shared derived status text column.</summary>
+    protected ResourceListColumn<T, string> StatusColumn(Func<T, string> status)
+    {
+        return new ResourceListColumn<T, string>()
+        {
+            Key = "status",
+            Name = ResourcesLanguageManager.Instance.ResourceConfigBase_Status.CurrentValue()!,
+            Field = status,
+        };
+    }
+
     public virtual void Initialize(ClusterWorkspace cluster)
     {
         if (ServiceProvider is null)

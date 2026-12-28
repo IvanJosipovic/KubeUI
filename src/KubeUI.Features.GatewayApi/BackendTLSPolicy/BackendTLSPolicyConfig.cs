@@ -1,3 +1,4 @@
+using k8s.Models;
 using KubeUI.Features.Resources;
 using KubeUI.Kubernetes;
 
@@ -22,4 +23,13 @@ internal sealed class BackendTLSPolicyConfig : GatewayApiCustomResourceConfig
                 hostname: example.com
                 wellKnownCACertificates: System
             """;
+
+
+    protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
+    {
+        return [
+            GatewayApiColumns.Text("target-services", GatewayApiLanguageManager.Instance.GatewayApiColumns_TargetServices.CurrentValue()!, ".spec.targetRefs[*].name"),
+            GatewayApiColumns.Text("validation", GatewayApiLanguageManager.Instance.GatewayApiColumns_Validation.CurrentValue()!, ".spec.validation.hostname"),
+        ];
+    }
 }

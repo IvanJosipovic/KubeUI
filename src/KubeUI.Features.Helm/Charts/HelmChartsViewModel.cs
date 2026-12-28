@@ -66,7 +66,9 @@ public sealed partial class HelmChartsViewModel : ViewModelBase, IInitializeClus
             [
                 CreateColumn("chart", HelmLanguageManager.Instance.HelmChartsView_Chart.CurrentValue()!, static chart => chart.ChartName, 2),
                 CreateColumn("description", HelmLanguageManager.Instance.HelmChartsView_Description.CurrentValue()!, static chart => chart.Description, 1),
-                CreateColumn("version", HelmLanguageManager.Instance.HelmChartsView_LatestVersion.CurrentValue()!, static chart => chart.Version, 1)
+                CreateColumn("version", HelmLanguageManager.Instance.HelmChartsView_LatestVersion.CurrentValue()!, static chart => chart.Version, 1),
+                CreateColumn("app-version", HelmLanguageManager.Instance.HelmChartsView_AppVersion.CurrentValue()!, static chart => chart.AppVersion, 1),
+                CreateColumn("repository", HelmLanguageManager.Instance.HelmChartsView_Repository.CurrentValue()!, static chart => RepositoryOf(chart.Reference), 1)
             ],
             options: new DynamicTableViewSourceOptions { SelectionIdentityMode = DynamicTableViewSelectionIdentityMode.Key });
         _tableSource.SelectionModel.SingleSelect = true;
@@ -133,6 +135,12 @@ public sealed partial class HelmChartsViewModel : ViewModelBase, IInitializeClus
     }
 
     private bool CanRefresh() => !IsLoading;
+
+    private static string RepositoryOf(string reference)
+    {
+        var separator = reference.LastIndexOf('/');
+        return separator > 0 ? reference[..separator] : string.Empty;
+    }
 
     private static DynamicTableViewColumn<HelmChartSearchResult> CreateColumn<TValue>(
         string key,

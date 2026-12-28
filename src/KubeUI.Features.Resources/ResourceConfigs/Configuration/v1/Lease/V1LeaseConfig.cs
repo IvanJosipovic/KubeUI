@@ -10,7 +10,7 @@ public sealed partial class V1LeaseConfig : ResourceConfig<V1Lease>
     }
     public override bool IsNamespaced => true;
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 8;
+    public override int Order => 1;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

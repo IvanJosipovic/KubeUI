@@ -10,7 +10,7 @@ public sealed partial class V1ClusterRoleConfig : ResourceConfig<V1ClusterRole>
     }
 
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.AccessControlId);
-    public override int Order => 1;
+    public override int Order => 3;
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {
         return [

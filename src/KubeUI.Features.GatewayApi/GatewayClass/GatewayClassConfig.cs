@@ -1,3 +1,4 @@
+using k8s.Models;
 using KubeUI.Features.Resources;
 using KubeUI.Kubernetes;
 
@@ -16,4 +17,13 @@ internal sealed class GatewayClassConfig : GatewayApiCustomResourceConfig
             spec:
               controllerName: example.com/gateway-controller
             """;
+
+
+    protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
+    {
+        return [
+            GatewayApiColumns.Text("controller", GatewayApiLanguageManager.Instance.GatewayApiColumns_Controller.CurrentValue()!, ".spec.controllerName"),
+            GatewayApiColumns.Condition("accepted", GatewayApiLanguageManager.Instance.GatewayApiColumns_Accepted.CurrentValue()!, "Accepted"),
+        ];
+    }
 }

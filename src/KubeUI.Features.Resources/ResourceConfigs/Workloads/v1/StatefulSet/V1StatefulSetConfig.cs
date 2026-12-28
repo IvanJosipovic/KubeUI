@@ -32,9 +32,15 @@ public sealed partial class V1StatefulSetConfig : ScalableWorkloadConfig<V1State
             NamespaceColumn(),
             new ResourceListColumn<V1StatefulSet, int>()
             {
+                Key = "pods",
+                Name = ResourcesLanguageManager.Instance.V1StatefulSetConfig_Pods.CurrentValue()!,
+                Field = x => x.Status?.ReadyReplicas ?? 0,
+            },
+            new ResourceListColumn<V1StatefulSet, int>()
+            {
                 Key = "replicas",
                 Name = ResourcesLanguageManager.Instance.V1StatefulSetConfig_Replicas.CurrentValue()!,
-                Field = x => x.Status.Replicas,
+                Field = x => x.Status?.Replicas ?? 0,
             },
             AgeColumn(),
         ];

@@ -9,6 +9,8 @@ internal sealed class XBackendConfig : GatewayApiCustomResourceConfig
 
     public override string? KindName => "XBackend";
 
+    protected override bool IncludeAdditionalPrinterColumns => true;
+
     protected override string Template => """
             kind: XBackend
             metadata:

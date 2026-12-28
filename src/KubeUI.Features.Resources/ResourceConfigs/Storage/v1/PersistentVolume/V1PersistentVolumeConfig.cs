@@ -23,8 +23,8 @@ public sealed partial class V1PersistentVolumeConfig : ResourceConfig<V1Persiste
             },
             new ResourceListColumn<V1PersistentVolume, decimal>()
             {
-                Key = "size",
-                Name = ResourcesLanguageManager.Instance.V1PersistentVolumeConfig_Size.CurrentValue()!,
+                Key = "capacity",
+                Name = ResourcesLanguageManager.Instance.V1PersistentVolumeConfig_Capacity.CurrentValue()!,
                 Display = x => x.Spec.Capacity is { } capacity
                     && capacity.TryGetValue("storage", out var storage)
                         ? storage?.CanonicalizeString(ResourceQuantity.SuffixFormat.BinarySI) ?? ""

@@ -62,6 +62,12 @@ public sealed partial class V1CronJobConfig : ResourceConfig<V1CronJob>
                 Display = x => x.Status?.LastScheduleTime?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture) ?? "",
                 Field = x => x.Status.LastScheduleTime,
             },
+            new ResourceListColumn<V1CronJob, string>()
+            {
+                Key = "time-zone",
+                Name = ResourcesLanguageManager.Instance.V1CronJobConfig_Time_Zone.CurrentValue()!,
+                Field = x => x.Spec.TimeZone ?? "",
+            },
             AgeColumn(),
         ];
     }

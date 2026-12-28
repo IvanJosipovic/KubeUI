@@ -28,7 +28,7 @@ public sealed partial class V1CustomResourceDefinitionConfig : ResourceConfig<V1
             new ResourceListColumn<V1CustomResourceDefinition, string>()
             {
                 Key = "name",
-                Name = ResourcesLanguageManager.Instance.V1CustomResourceDefinitionConfig_Name.CurrentValue()!,
+                Name = ResourcesLanguageManager.Instance.V1CustomResourceDefinitionConfig_Resource.CurrentValue()!,
                 Field = x => x.Spec.Names.Kind,
                 Sort = SortDirection.Ascending,
                 Width = new GridLength(2, GridUnitType.Star),

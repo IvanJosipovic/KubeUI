@@ -285,7 +285,10 @@ public class CustomResourceConfig : ResourceConfig<GenericKubernetesObject>, ICl
                 _columns.AddRange(crdPrinterColumns);
             }
 
-            _columns.AddRange(CreateAdditionalColumns(crd));
+            var additionalColumns = CreateAdditionalColumns(crd).ToArray();
+            var additionalKeys = additionalColumns.Select(static column => column.Key).ToHashSet(StringComparer.Ordinal);
+            _columns.RemoveAll(column => additionalKeys.Contains(column.Key));
+            _columns.AddRange(additionalColumns);
 
             _columns.Add(AgeColumn());
         }

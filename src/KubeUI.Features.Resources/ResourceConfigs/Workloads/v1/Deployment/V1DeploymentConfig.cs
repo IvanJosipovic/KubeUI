@@ -40,8 +40,7 @@ public sealed partial class V1DeploymentConfig : ScalableWorkloadConfig<V1Deploy
             {
                 Key = "pods",
                 Name = ResourcesLanguageManager.Instance.V1DeploymentConfig_Pods.CurrentValue()!,
-                Display = x => $"{x.Status?.AvailableReplicas ?? 0}/{x.Spec?.Replicas ?? 0}",
-                Field = x => x.Status?.AvailableReplicas ?? 0,
+                Field = x => x.Status?.Replicas ?? 0,
             },
             new ResourceListColumn<V1Deployment, int>()
             {
@@ -49,13 +48,13 @@ public sealed partial class V1DeploymentConfig : ScalableWorkloadConfig<V1Deploy
                 Name = ResourcesLanguageManager.Instance.V1DeploymentConfig_Replicas.CurrentValue()!,
                 Field = x => x.Spec.Replicas ?? 0,
             },
+            AgeColumn(),
             new ResourceListColumn<V1Deployment, string>()
             {
-                Key = "available",
-                Name = ResourcesLanguageManager.Instance.V1DeploymentConfig_Available.CurrentValue()!,
-                Field = x => x.Status?.Conditions?.FirstOrDefault(x => x.Type == "Available")?.Status ?? "",
+                Key = "status",
+                Name = ResourcesLanguageManager.Instance.ResourceConfigBase_Status.CurrentValue()!,
+                Field = x => x.Status?.Conditions?.FirstOrDefault(c => c.Type == "Available")?.Status ?? "",
             },
-            AgeColumn(),
         ];
     }
 

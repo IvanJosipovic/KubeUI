@@ -1144,6 +1144,35 @@ public sealed class PodMetricCellTests
     }
 
     [AvaloniaFact]
+    public async Task pod_cpu_and_memory_columns_follow_metrics_availability_changes()
+    {
+        await using var fixture = await MetricCellFixture.CreateAsync(new FakePrometheusQueryClient());
+        using var viewModel = Application.Current.GetRequiredTestService<ResourceListViewModel<V1Pod>>();
+        fixture.SetBackend(ActiveMetricsBackend.None);
+        var config = Application.Current.GetRequiredTestService<V1PodConfig>();
+        fixture.Workspace.AddResourceConfigForTest(config);
+        viewModel.Initialize(fixture.Workspace);
+
+        viewModel.TableSource.Columns.Select(static column => column.Key).ShouldNotContain("cpu");
+        viewModel.TableSource.Columns.Select(static column => column.Key).ShouldNotContain("memory");
+
+        fixture.SetBackend(ActiveMetricsBackend.KubernetesMetricsServer);
+        Dispatcher.UIThread.RunJobs();
+        viewModel.TableSource.Columns.Select(static column => column.Key)
+            .Where(static key => key is "cpu" or "memory")
+            .ShouldBe(["cpu", "memory"]);
+        viewModel.TableSource.SetSort([new DynamicTableViewSortDescriptor("cpu", System.ComponentModel.ListSortDirection.Descending)]);
+        viewModel.TableSource.SetFilter(new DynamicTableViewFilterDescriptor("memory", DynamicTableViewFilterOperator.GreaterThan, 0m));
+
+        fixture.SetBackend(ActiveMetricsBackend.None);
+        Dispatcher.UIThread.RunJobs();
+        viewModel.TableSource.SortDescriptors.Select(static sort => sort.ColumnKey).ShouldNotContain("cpu");
+        viewModel.TableSource.FilterDescriptors.Select(static filter => filter.ColumnKey).ShouldNotContain("memory");
+        viewModel.TableSource.Columns.Select(static column => column.Key).ShouldNotContain("cpu");
+        viewModel.TableSource.Columns.Select(static column => column.Key).ShouldNotContain("memory");
+    }
+
+    [AvaloniaFact]
     public async Task node_resource_columns_use_history_controls_before_metrics_initialization()
     {
         await using var fixture = await MetricCellFixture.CreateAsync(new FakePrometheusQueryClient());
