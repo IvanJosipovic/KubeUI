@@ -8,8 +8,7 @@ public sealed partial class V1RuntimeClassConfig : ResourceConfig<V1RuntimeClass
         : base(serviceProvider)
     {
     }
-    public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 7;
+    public override NavigationPlacement Navigation => ConfigurationNavigation.SchedulingAndRuntime;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

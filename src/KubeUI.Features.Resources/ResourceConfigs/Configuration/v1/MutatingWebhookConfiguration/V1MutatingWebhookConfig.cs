@@ -8,8 +8,7 @@ public sealed partial class V1MutatingWebhookConfig : ResourceConfig<V1MutatingW
         : base(serviceProvider)
     {
     }
-    public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 9;
+    public override NavigationPlacement Navigation => ConfigurationNavigation.AdmissionControl;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

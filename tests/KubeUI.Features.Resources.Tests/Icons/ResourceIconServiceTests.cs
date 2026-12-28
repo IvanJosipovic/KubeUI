@@ -35,6 +35,21 @@ public sealed class ResourceIconServiceTests
     }
 
     [AvaloniaFact]
+    public void Endpoint_resources_share_the_endpoint_icon()
+    {
+        AssertMappedIcon(GroupApiVersionKind.From<V1Endpoints>(), "/Assets/kube/resources/unlabeled/ep.svg");
+        AssertMappedIcon(GroupApiVersionKind.From<V1EndpointSlice>(), "/Assets/kube/resources/unlabeled/ep.svg");
+    }
+
+    [AvaloniaFact]
+    public void Vertical_pod_autoscaler_icon_mapping_is_preserved()
+    {
+        AssertMappedIcon(
+            new GroupApiVersionKind("autoscaling.k8s.io", "v1", "VerticalPodAutoscaler", "verticalpodautoscalers"),
+            "/Assets/kube/resources/unlabeled/vpa.svg");
+    }
+
+    [AvaloniaFact]
     public void User_subject_icon_mapping_is_preserved()
     {
         AssertMappedIcon(new GroupApiVersionKind(string.Empty, "v1", "UserSubject", string.Empty), "/Assets/kube/resources/unlabeled/user.svg");

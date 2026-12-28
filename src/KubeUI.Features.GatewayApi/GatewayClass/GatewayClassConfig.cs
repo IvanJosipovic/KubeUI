@@ -22,7 +22,6 @@ internal sealed class GatewayClassConfig : GatewayApiCustomResourceConfig
     protected override IEnumerable<IResourceListColumn> CreateAdditionalColumns(V1CustomResourceDefinition crd)
     {
         return [
-            GatewayApiColumns.Text("class", GatewayApiLanguageManager.Instance.GatewayApiColumns_Class.CurrentValue()!, ".metadata.name"),
             GatewayApiColumns.Text("controller", GatewayApiLanguageManager.Instance.GatewayApiColumns_Controller.CurrentValue()!, ".spec.controllerName"),
             GatewayApiColumns.Condition("accepted", GatewayApiLanguageManager.Instance.GatewayApiColumns_Accepted.CurrentValue()!, "Accepted"),
         ];

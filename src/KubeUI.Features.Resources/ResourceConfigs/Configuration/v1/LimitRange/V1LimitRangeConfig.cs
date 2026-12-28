@@ -10,7 +10,7 @@ public sealed partial class V1LimitRangeConfig : ResourceConfig<V1LimitRange>
     }
     public override bool IsNamespaced => true;
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 3;
+    public override int Order => 2;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

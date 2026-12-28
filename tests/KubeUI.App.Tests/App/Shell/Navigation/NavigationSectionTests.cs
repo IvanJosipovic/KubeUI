@@ -72,8 +72,10 @@ public sealed class NavigationSectionTests
             using var node = new ClusterNavigationNode(workspace);
             CreateBuilder(catalog).Reconcile(node);
             node.NavigationItems.Any(item => item.Id == $"{workspace.Runtime.Name}-section-helm").ShouldBeTrue();
-            var cilium = node.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-cilium");
-            (cilium?.NavigationItems.Any(item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_GroupName.CurrentValue()) ?? false).ShouldBe(expectedHubble);
+            var network = node.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-network");
+            var cilium = network?.NavigationItems.SingleOrDefault(item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue());
+            (cilium?.NavigationItems.Any(item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_GroupName.CurrentValue()) ?? false)
+                .ShouldBe(expectedHubble);
         }
     }
 
@@ -132,7 +134,9 @@ public sealed class NavigationSectionTests
 
         builder.Reconcile(node);
 
-        node.NavigationItems.ShouldNotContain(item => item.Id == $"{workspace.Runtime.Name}-section-cilium");
+        var network = node.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-network");
+        network?.NavigationItems.ShouldNotContain(
+            item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue());
     }
 
     [AvaloniaFact]
@@ -150,7 +154,9 @@ public sealed class NavigationSectionTests
 
         builder.Reconcile(node);
 
-        var cilium = node.NavigationItems.Single(item => item.Id == $"{workspace.Runtime.Name}-section-cilium");
+        var network = node.NavigationItems.Single(item => item.Id == $"{workspace.Runtime.Name}-section-network");
+        var cilium = network.NavigationItems.Single(
+            item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue());
         cilium.Name.ShouldBe(CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue());
         cilium.SvgIcon.ShouldBe(HubbleNavigationSectionProvider.CiliumIconAssetPath);
         cilium.SvgIconDark.ShouldBe(HubbleNavigationSectionProvider.CiliumIconDarkAssetPath);
@@ -217,12 +223,14 @@ public sealed class NavigationSectionTests
         provider.Documents.ShouldAllBe(document => !document.IsAvailable(workspace));
         builder.Reconcile(node);
         builder.Reconcile(node);
-        var cilium = node.NavigationItems.Single(item => item.Id == $"{workspace.Runtime.Name}-section-cilium");
-        cilium.NavigationItems.ShouldNotContain(item => item.Id.EndsWith("/hubble", StringComparison.Ordinal));
+        var network = node.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-network");
+        var cilium = network?.NavigationItems.SingleOrDefault(
+            item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue());
+        cilium?.NavigationItems.ShouldNotContain(item => item.Id.EndsWith("/hubble", StringComparison.Ordinal));
     }
 
     [AvaloniaFact]
-    public async Task subgroup_crd_does_not_create_cilium_section_without_exact_group_crd()
+    public async Task subgroup_crd_does_not_create_cilium_group_without_exact_group_crd()
     {
         using var workspace = await Application.Current.CreateClusterAsync(connect: false);
         await workspace.Connect();
@@ -238,7 +246,9 @@ public sealed class NavigationSectionTests
 
         builder.Reconcile(node);
 
-        node.NavigationItems.ShouldNotContain(item => item.Id == $"{workspace.Runtime.Name}-section-cilium");
+        var network = node.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-network");
+        network?.NavigationItems.ShouldNotContain(
+            item => item.Name == CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue());
     }
 
     [Fact]
@@ -633,7 +643,7 @@ public sealed class NavigationSectionTests
     [InlineData("cilium.io.example", false)]
     [InlineData("notcilium.io", false)]
     [InlineData("Cilium.io", false)]
-    public void cilium_section_matches_exact_group_and_dot_boundary_subgroups(string group, bool expected)
+    public void cilium_provider_matches_exact_group_and_dot_boundary_subgroups(string group, bool expected)
     {
         var provider = new HubbleNavigationSectionProvider(enabled: true);
 
@@ -642,19 +652,19 @@ public sealed class NavigationSectionTests
         (placement is not null).ShouldBe(expected);
         if (expected)
         {
-            placement!.SectionId.ShouldBe(NavigationSections.CiliumId);
+            placement!.SectionId.ShouldBe(NavigationSections.NetworkId);
         }
     }
 
     [Fact]
-    public void cilium_section_preserves_custom_resource_group_hierarchy()
+    public void cilium_provider_preserves_custom_resource_group_hierarchy()
     {
         var provider = new HubbleNavigationSectionProvider(enabled: true);
 
         var placement = provider.Place(CreateResourceConfig("policy.api.cilium.io"));
 
         placement.ShouldNotBeNull().Groups.Select(group => group.Name).ShouldBe(
-            ["cilium.io", "api.cilium.io", "policy.api.cilium.io"]);
+            ["Cilium", "cilium.io", "api.cilium.io", "policy.api.cilium.io"]);
     }
 
     private static IEnumerable<NavigationLink> GetResourceLinks(NavigationItem root)

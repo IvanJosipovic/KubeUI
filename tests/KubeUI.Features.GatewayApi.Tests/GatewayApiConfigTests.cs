@@ -54,7 +54,7 @@ public sealed class GatewayApiConfigTests
             ("BackendTLSPolicy", true, ["name", "namespace", "target-services", "validation", "age"]),
             ("GRPCRoute", true, ["name", "namespace", "hostnames", "parent-gateways", "rules", "age"]),
             ("Gateway", true, ["name", "namespace", "addresses", "programmed", "listeners", "age"]),
-            ("GatewayClass", false, ["name", "class", "controller", "accepted", "age"]),
+            ("GatewayClass", false, ["name", "controller", "accepted", "age"]),
             ("HTTPRoute", true, ["name", "namespace", "hostnames", "parent-gateways", "rules", "age"]),
             ("ListenerSet", true, ["name", "namespace", "parent-gateway", "listener-count", "attached-routes", "age"]),
             ("ReferenceGrant", true, ["name", "namespace", "from", "to", "age"]),
@@ -240,16 +240,19 @@ public sealed class GatewayApiConfigTests
         standard.Configure(CreateDefinition(StandardGroup, "v1", "HTTPRoute", "standard"));
         standard.Navigation.SectionId.ShouldBe(NavigationSections.NetworkId);
         standard.Navigation.Groups.Select(static group => group.Id).ShouldBe(["gateway"]);
+        standard.Navigation.Groups[0].SvgIcon.ShouldBe(GatewayApiCustomResourceConfig.IconAssetPath);
 
         var experimental = new HTTPRouteConfig();
         experimental.Configure(CreateDefinition(StandardGroup, "v1", "HTTPRoute", "experimental"));
         experimental.Navigation.SectionId.ShouldBe(NavigationSections.NetworkId);
         experimental.Navigation.Groups.Select(static group => group.Id).ShouldBe(["gateway"]);
+        experimental.Navigation.Groups[0].SvgIcon.ShouldBe(GatewayApiCustomResourceConfig.IconAssetPath);
 
         var xKind = new XBackendConfig();
         xKind.Configure(CreateDefinition(ExperimentalGroup, "v1alpha1", "XBackend", "experimental"));
         xKind.Navigation.SectionId.ShouldBe(NavigationSections.NetworkId);
         xKind.Navigation.Groups.Select(static group => group.Id).ShouldBe(["gateway", "experimental"]);
+        xKind.Navigation.Groups[0].SvgIcon.ShouldBe(GatewayApiCustomResourceConfig.IconAssetPath);
     }
 
     [AvaloniaFact]

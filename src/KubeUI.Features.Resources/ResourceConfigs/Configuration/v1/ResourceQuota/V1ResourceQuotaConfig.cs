@@ -10,7 +10,7 @@ public sealed partial class V1ResourceQuotaConfig : ResourceConfig<V1ResourceQuo
     }
     public override bool IsNamespaced => true;
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 2;
+    public override int Order => 3;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

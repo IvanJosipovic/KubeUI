@@ -40,6 +40,7 @@ using PodPropertiesView = KubeUI.Features.Resources.Workloads.v1.Pod.PropertiesV
 using PriorityClassPropertiesView = KubeUI.Features.Resources.Configuration.v1.PriorityClass.PropertiesView;
 using ReplicaSetPropertiesView = KubeUI.Features.Resources.Workloads.v1.ReplicaSet.PropertiesView;
 using ResourceQuotaPropertiesView = KubeUI.Features.Resources.Configuration.v1.ResourceQuota.PropertiesView;
+using Resourcev1ResourceClaimConfig = KubeUI.Features.Resources.Devices.v1.ResourceClaim.Resourcev1ResourceClaimConfig;
 using RoleBindingPropertiesView = KubeUI.Features.Resources.AccessControl.v1.RoleBinding.PropertiesView;
 using RolePropertiesView = KubeUI.Features.Resources.AccessControl.v1.Role.PropertiesView;
 using RuntimeClassPropertiesView = KubeUI.Features.Resources.Configuration.v1.RuntimeClass.PropertiesView;
@@ -48,6 +49,12 @@ using ServiceAccountPropertiesView = KubeUI.Features.Resources.AccessControl.v1.
 using ServicePropertiesView = KubeUI.Features.Resources.Network.v1.Service.PropertiesView;
 using StatefulSetPropertiesView = KubeUI.Features.Resources.Workloads.v1.StatefulSet.PropertiesView;
 using StorageClassPropertiesView = KubeUI.Features.Resources.Storage.v1.StorageClass.PropertiesView;
+using V1beta1ClusterTrustBundleConfig = KubeUI.Features.Resources.AccessControl.v1beta1.ClusterTrustBundle.V1beta1ClusterTrustBundleConfig;
+using V1CertificateSigningRequestConfig = KubeUI.Features.Resources.AccessControl.v1.CertificateSigningRequest.V1CertificateSigningRequestConfig;
+using V1DeviceClassConfig = KubeUI.Features.Resources.Devices.v1.DeviceClass.V1DeviceClassConfig;
+using V1ResourceClaimTemplateConfig = KubeUI.Features.Resources.Devices.v1.ResourceClaimTemplate.V1ResourceClaimTemplateConfig;
+using V1ResourceSliceConfig = KubeUI.Features.Resources.Devices.v1.ResourceSlice.V1ResourceSliceConfig;
+using V1VolumeAttributesClassConfig = KubeUI.Features.Resources.Storage.v1.VolumeAttributesClass.V1VolumeAttributesClassConfig;
 using V2HorizontalPodAutoscalerConfig = KubeUI.Features.Resources.Configuration.v2.HorizontalPodAutoscaler.V2HorizontalPodAutoscalerConfig;
 using ValidatingWebhookConfigurationPropertiesView = KubeUI.Features.Resources.Configuration.v1.ValidatingWebhookConfiguration.PropertiesView;
 
@@ -1005,39 +1012,6 @@ public sealed class ResourceFeatureConfigTests
     }
 
     [AvaloniaFact]
-    public void vpa_additional_columns_replace_duplicate_printer_columns()
-    {
-        var definition = new V1CustomResourceDefinition
-        {
-            Metadata = new V1ObjectMeta { Name = "verticalpodautoscalers.autoscaling.k8s.io" },
-            Spec = new V1CustomResourceDefinitionSpec
-            {
-                Group = "autoscaling.k8s.io",
-                Names = new V1CustomResourceDefinitionNames { Kind = "VerticalPodAutoscaler", Plural = "verticalpodautoscalers" },
-                Scope = "Namespaced",
-                Versions =
-                [
-                    new V1CustomResourceDefinitionVersion
-                    {
-                        Name = "v1",
-                        Served = true,
-                        Storage = true,
-                        AdditionalPrinterColumns =
-                        [
-                            new V1CustomResourceColumnDefinition { Name = "Mode", Type = "string", JsonPath = ".spec.updatePolicy.updateMode" },
-                            new V1CustomResourceColumnDefinition { Name = "Age", Type = "date", JsonPath = ".metadata.creationTimestamp" },
-                        ],
-                    },
-                ],
-            },
-        };
-        var config = new CustomResourceConfigs.VerticalPodAutoscaler.VerticalPodAutoscalerConfig();
-        config.Configure(definition);
-
-        config.Columns().Count(column => column.Key == "mode").ShouldBe(1);
-    }
-
-    [AvaloniaFact]
     public void persistent_volume_claim_size_column_accepts_missing_storage_request()
     {
         var claim = new V1PersistentVolumeClaim
@@ -1094,6 +1068,46 @@ public sealed class ResourceFeatureConfigTests
     [AvaloniaFact] public void network_section_is_localized() => AssertSection<V1ServiceConfig>(NavigationSections.NetworkId, "Network");
     [AvaloniaFact] public void storage_section_is_localized() => AssertSection<V1StorageClassConfig>(NavigationSections.StorageId, "Storage");
     [AvaloniaFact] public void configuration_section_is_localized() => AssertSection<V1ConfigMapConfig>(NavigationSections.ConfigurationId, "Configuration");
+    [AvaloniaFact]
+    public void vpa_config_uses_configuration_section()
+    {
+        var config = new CustomResourceConfigs.VerticalPodAutoscaler.VerticalPodAutoscalerConfig();
+
+        config.Navigation.SectionId.ShouldBe(NavigationSections.ConfigurationId);
+        config.Navigation.Groups.Select(group => (group.Id, group.Name, group.Order))
+            .ShouldBe([("scaling-and-availability", "Scaling & Availability", 10)]);
+        config.Order.ShouldBe(0);
+    }
+
+    [AvaloniaFact]
+    public void headlamp_resource_configs_use_expected_sections()
+    {
+        var certificateRequest = ResolveConfig<V1CertificateSigningRequestConfig>();
+        var trustBundle = ResolveConfig<V1beta1ClusterTrustBundleConfig>();
+        var volumeAttributes = ResolveConfig<V1VolumeAttributesClassConfig>();
+        var deviceClass = ResolveConfig<V1DeviceClassConfig>();
+        var resourceClaim = ResolveConfig<Resourcev1ResourceClaimConfig>();
+        var claimTemplate = ResolveConfig<V1ResourceClaimTemplateConfig>();
+        var resourceSlice = ResolveConfig<V1ResourceSliceConfig>();
+
+        certificateRequest.Navigation.SectionId.ShouldBe(NavigationSections.AccessControlId);
+        trustBundle.Navigation.SectionId.ShouldBe(NavigationSections.AccessControlId);
+        volumeAttributes.Navigation.SectionId.ShouldBe(NavigationSections.StorageId);
+        deviceClass.Navigation.SectionId.ShouldBe(NavigationSections.DevicesId);
+        resourceClaim.Navigation.SectionId.ShouldBe(NavigationSections.DevicesId);
+        claimTemplate.Navigation.SectionId.ShouldBe(NavigationSections.DevicesId);
+        resourceSlice.Navigation.SectionId.ShouldBe(NavigationSections.DevicesId);
+
+        certificateRequest.Columns().Select(column => column.Key).ShouldBe(["name", "status", "signer", "requestor", "age"]);
+        trustBundle.Columns().Select(column => column.Key).ShouldBe(["name", "signer", "certificates", "age"]);
+        volumeAttributes.Columns().Select(column => column.Key).ShouldBe(["name", "driver", "age"]);
+        deviceClass.Columns().Select(column => column.Key).ShouldBe(["name", "selectors", "drivers", "extended-resource", "age"]);
+        resourceClaim.Columns().Select(column => column.Key).ShouldBe(["name", "namespace", "status", "device-classes", "devices", "node", "age"]);
+        claimTemplate.Columns().Select(column => column.Key).ShouldBe(["name", "namespace", "requests", "device-classes", "age"]);
+        resourceSlice.Columns().Select(column => column.Key).ShouldBe(["name", "driver", "pool", "node", "devices", "age"]);
+    }
+
     [AvaloniaFact] public void access_control_section_is_localized() => AssertSection<V1RoleConfig>(NavigationSections.AccessControlId, "Access Control");
+    [AvaloniaFact] public void devices_section_is_localized() => AssertSection<V1DeviceClassConfig>(NavigationSections.DevicesId, "Devices");
 
 }

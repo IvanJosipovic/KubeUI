@@ -9,8 +9,7 @@ public sealed partial class V2HorizontalPodAutoscalerConfig : ResourceConfig<V2H
     {
     }
     public override bool IsNamespaced => true;
-    public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 4;
+    public override NavigationPlacement Navigation => ConfigurationNavigation.ScalingAndAvailability;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

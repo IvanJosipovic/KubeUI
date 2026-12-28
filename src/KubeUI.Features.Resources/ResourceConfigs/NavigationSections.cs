@@ -9,15 +9,17 @@ public static class NavigationSections
     public const string ConfigurationId = "configuration";
     /// <summary>Stable id of the Network section.</summary>
     public const string NetworkId = "network";
+    /// <summary>Stable id of the Devices section.</summary>
+    public const string DevicesId = "devices";
     /// <summary>Stable id of the Storage section.</summary>
     public const string StorageId = "storage";
     /// <summary>Stable id of the Access Control section.</summary>
     public const string AccessControlId = "access-control";
     /// <summary>Stable id of the Custom Resources section.</summary>
     public const string CustomResourcesId = "custom-resources";
-    /// <summary>Stable id of the Cilium section.</summary>
+    /// <summary>Legacy Cilium section id. Cilium is now grouped under the Network section.</summary>
+    [Obsolete("Cilium is grouped under the Network section. Use NetworkId instead.")]
     public const string CiliumId = "cilium";
-
     /// <summary>Gets the Workloads section.</summary>
     public static NavigationSection Workloads { get; } = new(
         WorkloadsId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Workloads.CurrentValue()!, 8, null);
@@ -29,6 +31,10 @@ public static class NavigationSections
     /// <summary>Gets the Network section.</summary>
     public static NavigationSection Network { get; } = new(
         NetworkId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Network.CurrentValue()!, 10, null);
+
+    /// <summary>Gets the Devices section.</summary>
+    public static NavigationSection Devices { get; } = new(
+        DevicesId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Devices.CurrentValue()!, 11, null);
 
     /// <summary>Gets the Storage section.</summary>
     public static NavigationSection Storage { get; } = new(
@@ -52,6 +58,7 @@ public static class NavigationSections
         Workloads,
         Configuration,
         Network,
+        Devices,
         Storage,
         AccessControl,
         CustomResources,

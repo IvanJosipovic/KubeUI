@@ -9,8 +9,7 @@ public sealed partial class V1MutatingAdmissionPolicyBindingConfig : ResourceCon
     {
     }
 
-    public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 21;
+    public override NavigationPlacement Navigation => ConfigurationNavigation.AdmissionControl;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

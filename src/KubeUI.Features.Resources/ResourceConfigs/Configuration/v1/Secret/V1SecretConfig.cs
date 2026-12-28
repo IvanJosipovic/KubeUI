@@ -8,7 +8,7 @@ public sealed partial class V1SecretConfig : ResourceConfig<k8s.Models.V1Secret>
     }
     public override bool IsNamespaced => true;
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 1;
+    public override int Order => 4;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {
