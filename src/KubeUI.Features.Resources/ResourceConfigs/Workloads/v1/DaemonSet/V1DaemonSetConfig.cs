@@ -24,18 +24,42 @@ public sealed partial class V1DaemonSetConfig : ResourceConfig<V1DaemonSet>
             NamespaceColumn(),
             new ResourceListColumn<V1DaemonSet, int>()
             {
-                Key = "pods",
-                Name = ResourcesLanguageManager.Instance.V1DaemonSetConfig_Pods.CurrentValue()!,
-                Field = x => x.Status.NumberReady,
+                Key = "desired",
+                Name = ResourcesLanguageManager.Instance.V1DaemonSetConfig_Desired.CurrentValue()!,
+                Field = x => x.Status?.DesiredNumberScheduled ?? 0,
+            },
+            new ResourceListColumn<V1DaemonSet, int>()
+            {
+                Key = "current",
+                Name = ResourcesLanguageManager.Instance.V1DaemonSetConfig_Current.CurrentValue()!,
+                Field = x => x.Status?.CurrentNumberScheduled ?? 0,
+            },
+            new ResourceListColumn<V1DaemonSet, int>()
+            {
+                Key = "ready",
+                Name = ResourcesLanguageManager.Instance.V1DaemonSetConfig_Ready.CurrentValue()!,
+                Field = x => x.Status?.NumberReady ?? 0,
+            },
+            new ResourceListColumn<V1DaemonSet, int>()
+            {
+                Key = "up-to-date",
+                Name = ResourcesLanguageManager.Instance.V1DaemonSetConfig_Up_To_Date.CurrentValue()!,
+                Field = x => x.Status?.UpdatedNumberScheduled ?? 0,
+            },
+            new ResourceListColumn<V1DaemonSet, int>()
+            {
+                Key = "available",
+                Name = ResourcesLanguageManager.Instance.V1DaemonSetConfig_Available.CurrentValue()!,
+                Field = x => x.Status?.NumberAvailable ?? 0,
             },
             new ResourceListColumn<V1DaemonSet, string>()
             {
                 Key = "node-selector",
                 Name = ResourcesLanguageManager.Instance.V1DaemonSetConfig_Node_Selector.CurrentValue()!,
-                Field = x => x.Spec?.Selector?.MatchLabels is { Count: > 0 } matchLabels ? string.Join(", ", matchLabels.Select(x => x.Key + "=" + x.Value)) : "",
+                Field = x => x.Spec?.Selector?.MatchLabels is { Count: > 0 } matchLabels ? string.Join(", ", matchLabels.Select(label => label.Key + "=" + label.Value)) : "",
             },
             AgeColumn(),
-            ];
+        ];
     }
 
     protected override IEnumerable<MenuItemViewModel> CreateCustomMenuItems(IEnumerable<V1DaemonSet>? selectedItems)

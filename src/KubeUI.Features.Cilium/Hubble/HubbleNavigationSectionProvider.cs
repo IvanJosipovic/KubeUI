@@ -22,13 +22,7 @@ public sealed class HubbleNavigationSectionProvider : INavigationSectionProvider
     public HubbleNavigationSectionProvider(bool enabled)
     {
         _enabled = enabled;
-        Section = new NavigationSection(
-            "cilium",
-            CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue()!,
-            NavigationSectionOrder.AfterCustomResources,
-            null,
-            CiliumIconAssetPath,
-            CiliumIconDarkAssetPath);
+        Section = NavigationSections.Network;
 
         Documents =
         [
@@ -67,7 +61,10 @@ public sealed class HubbleNavigationSectionProvider : INavigationSectionProvider
 
     public NavigationPlacement DocumentPlacement => NavigationPlacement.InSection(
         Section.Id,
-        [new NavigationGroup("hubble", CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_GroupName.CurrentValue()!, 0, null, HubbleIconAssetPath, HubbleIconDarkAssetPath)]);
+        [
+            CreateCiliumGroup(),
+            new NavigationGroup("hubble", CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_GroupName.CurrentValue()!, 0, null, HubbleIconAssetPath, HubbleIconDarkAssetPath),
+        ]);
 
     public IReadOnlyList<NavigationDocument> Documents { get; }
 
@@ -82,8 +79,17 @@ public sealed class HubbleNavigationSectionProvider : INavigationSectionProvider
 
         return NavigationPlacement.InSection(
             Section.Id,
-            NavigationGroupPath.CreateCustomResourceGroups(group));
+            [CreateCiliumGroup(), .. NavigationGroupPath.CreateCustomResourceGroups(group)]);
     }
+
+    private static NavigationGroup CreateCiliumGroup()
+        => new(
+            "cilium",
+            CiliumLanguageManager.Instance.HubbleNavigationSectionProvider_SectionTitle.CurrentValue()!,
+            100,
+            null,
+            CiliumIconAssetPath,
+            CiliumIconDarkAssetPath);
 
     private bool IsAvailable(ClusterWorkspace cluster)
         => _enabled && cluster.Runtime.Connected && IsSectionAvailable(cluster);

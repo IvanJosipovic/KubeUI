@@ -98,6 +98,9 @@ public sealed partial class HelmReleasesViewModel : ViewModelBase, IInitializeCl
             [
                 CreateColumn("name", HelmLanguageManager.Instance.HelmReleasesView_Name.CurrentValue()!, static release => release.Name, 1.5),
                 CreateColumn("namespace", HelmLanguageManager.Instance.HelmReleasesView_Namespace.CurrentValue()!, static release => release.Namespace, 1.2),
+                CreateColumn("chart", HelmLanguageManager.Instance.HelmReleasesView_Chart.CurrentValue()!, static release => release.Chart, 1),
+                CreateColumn("revision", HelmLanguageManager.Instance.HelmReleasesView_Revision.CurrentValue()!, static release => release.Revision, 0.7),
+                CreateColumn("version", HelmLanguageManager.Instance.HelmReleasesView_Version.CurrentValue()!, static release => release.ChartVersion, 1),
                 CreateColumn("app-version", HelmLanguageManager.Instance.HelmReleasesView_AppVersion.CurrentValue()!, static release => release.AppVersion, 1),
                 CreateColumn("status", HelmLanguageManager.Instance.HelmReleasesView_Status.CurrentValue()!, static release => release.Status, 1),
                 CreateUpdatedColumn(_refreshClock)

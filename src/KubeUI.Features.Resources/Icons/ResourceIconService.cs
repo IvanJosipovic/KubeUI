@@ -25,6 +25,7 @@ public sealed partial class ResourceIconService : IResourceIconService
         [GroupApiVersionKind.From<V1CronJob>()] = "/Assets/kube/resources/unlabeled/cronjob.svg",
         [GroupApiVersionKind.From<V1Deployment>()] = "/Assets/kube/resources/unlabeled/deploy.svg",
         [GroupApiVersionKind.From<V1DaemonSet>()] = "/Assets/kube/resources/unlabeled/ds.svg",
+        [GroupApiVersionKind.From<V1Endpoints>()] = "/Assets/kube/resources/unlabeled/ep.svg",
         [GroupApiVersionKind.From<V1EndpointSlice>()] = "/Assets/kube/resources/unlabeled/ep.svg",
         [new GroupApiVersionKind(string.Empty, "v1", "APIGroup", string.Empty)] = "/Assets/kube/resources/unlabeled/group.svg",
         [GroupApiVersionKind.From<V1HorizontalPodAutoscaler>()] = "/Assets/kube/resources/unlabeled/hpa.svg",
@@ -47,6 +48,7 @@ public sealed partial class ResourceIconService : IResourceIconService
         [GroupApiVersionKind.From<V1StatefulSet>()] = "/Assets/kube/resources/unlabeled/sts.svg",
         [GroupApiVersionKind.From<V1Service>()] = "/Assets/kube/resources/unlabeled/svc.svg",
         [new GroupApiVersionKind(string.Empty, "v1", "UserSubject", string.Empty)] = "/Assets/kube/resources/unlabeled/user.svg",
+        [new GroupApiVersionKind("autoscaling.k8s.io", "v1", "VerticalPodAutoscaler", string.Empty)] = "/Assets/kube/resources/unlabeled/vpa.svg",
     };
 
     private readonly ConcurrentDictionary<GroupApiVersionKind, SvgSource> _sources = new();

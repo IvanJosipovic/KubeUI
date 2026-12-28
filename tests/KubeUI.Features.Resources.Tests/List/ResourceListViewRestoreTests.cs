@@ -79,6 +79,9 @@ public sealed class ResourceListViewRestoreTests
         viewModel.Objects.AddOrUpdate([Pod("team-a", "api"), Pod("team-a", "worker")]);
         await WaitForAsync(() => viewModel.ItemCount == 2);
 
+        var originalKeys = viewModel.TableSource.Columns.Select(static column => column.Key).ToArray();
+        var expectedKeys = originalKeys.ToArray();
+        (expectedKeys[0], expectedKeys[1]) = (expectedKeys[1], expectedKeys[0]);
         var originalHeaders = viewModel.TableSource.Columns.Select(static column => column.Header.ToString() ?? string.Empty).ToArray();
         var expectedHeaders = originalHeaders.ToArray();
         var savedColumns = viewModel.TableSource.Columns
@@ -105,7 +108,7 @@ public sealed class ResourceListViewRestoreTests
         var table = await WaitForTableAsync(view);
         await WaitForHeadersAsync(table, expectedHeaders);
         ReadHeaderLabels(table).ShouldBe(expectedHeaders);
-        viewModel.TableSource.Columns.Take(2).Select(static column => column.Key).ShouldBe(["containers", "name"]);
+        viewModel.TableSource.Columns.Take(2).Select(static column => column.Key).ShouldBe(expectedKeys.Take(2));
 
         tabs.SelectedIndex = 1;
         Dispatcher.UIThread.RunJobs();

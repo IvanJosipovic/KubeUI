@@ -5,8 +5,8 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DynamicData;
 using k8s.Models;
+using KubeUI.Features.Clusters.Presentation;
 using Shouldly;
-using Ursa.Controls;
 
 namespace KubeUI.Features.Resources.Tests.List;
 
@@ -53,27 +53,33 @@ public sealed class ResourceListToolbarTests
         view.DataContext = viewModel;
         using var window = Application.Current.CreateTestWindow(content: view);
         window.Show();
-        await WaitForAsync(() => view.GetVisualDescendants().OfType<MultiComboBox>().Any());
+        await WaitForAsync(() => view.GetVisualDescendants().OfType<NamespaceScopePicker>().Any());
 
-        var namespaces = view.GetVisualDescendants().OfType<MultiComboBox>().Single();
+        var namespaces = view.GetVisualDescendants().OfType<NamespaceScopePicker>().Single();
         var link = view.GetVisualDescendants().OfType<ToggleButton>()
             .Single(button => Equals(ToolTip.GetTip(button), "Linked namespace selection"));
         namespaces.IsEffectivelyVisible.ShouldBeTrue();
-        namespaces.PlaceholderText.ShouldBe("Filter Namespace(s)");
-        namespaces.ItemsSource.ShouldBeSameAs(cluster.Runtime.Namespaces);
-        namespaces.SelectedItems.ShouldBeSameAs(viewModel.SelectedNamespaces);
+        var namespaceEditor = namespaces.GetVisualDescendants().OfType<TextBox>().Single();
+        namespaceEditor.PlaceholderText.ShouldBe("team-a");
+        var toolbarSearch = view.GetVisualDescendants().OfType<TextBox>()
+            .Single(text => text.PlaceholderText == "Search");
+        namespaceEditor.Background.ShouldBe(toolbarSearch.Background);
+        namespaceEditor.VerticalContentAlignment.ShouldBe(toolbarSearch.VerticalContentAlignment);
+        namespaceEditor.Bounds.Height.ShouldBe(toolbarSearch.Bounds.Height);
+        namespaces.Namespaces.ShouldBeSameAs(cluster.Runtime.Namespaces);
+        namespaces.SelectedNamespaces.ShouldBeSameAs(viewModel.SelectedNamespaces);
         link.IsEffectivelyVisible.ShouldBeTrue();
         link.IsChecked.ShouldBe(true);
 
         link.IsChecked = false;
         await WaitForAsync(() => !viewModel.IsNamespaceSelectionLinked &&
-            ReferenceEquals(namespaces.SelectedItems, viewModel.SelectedNamespaces));
+            ReferenceEquals(namespaces.SelectedNamespaces, viewModel.SelectedNamespaces));
         viewModel.SelectedNamespaces.ShouldNotBeSameAs(cluster.SelectedNamespaces);
         viewModel.SelectedNamespaces.Single().Metadata.Name.ShouldBe("team-a");
 
         viewModel.IsNamespaceSelectionLinked = true;
         await WaitForAsync(() => link.IsChecked == true &&
-            ReferenceEquals(namespaces.SelectedItems, cluster.SelectedNamespaces));
+            ReferenceEquals(namespaces.SelectedNamespaces, cluster.SelectedNamespaces));
     }
 
     private static bool HasCount(Control view, int count)
@@ -92,6 +98,7 @@ public sealed class ResourceListToolbarTests
                 CreationTimestamp = DateTime.UtcNow
             }
         };
+
 
     private static Task WaitForAsync(Func<bool> condition)
         => TestWait.UntilAsync(condition, 5000, TestContext.Current.CancellationToken,

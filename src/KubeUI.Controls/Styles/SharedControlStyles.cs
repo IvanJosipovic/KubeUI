@@ -15,7 +15,7 @@ namespace KubeUI.Controls.Styles;
 /// </remarks>
 public sealed class SharedControlStyles : AvaloniaStyles
 {
-    /// <summary>Creates the shared Ursa multi-select styles used by namespace-scope pickers.</summary>
+    /// <summary>Creates shared styles for Ursa multi-select controls.</summary>
     public SharedControlStyles()
     {
         Add(new Style<MultiComboBoxItem>()

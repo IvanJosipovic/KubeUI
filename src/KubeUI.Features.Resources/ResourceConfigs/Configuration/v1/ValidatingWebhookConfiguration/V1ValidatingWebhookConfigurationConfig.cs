@@ -8,9 +8,7 @@ public sealed partial class V1ValidatingWebhookConfigurationConfig : ResourceCon
         : base(serviceProvider)
     {
     }
-    public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-
-    public override int Order => 10;
+    public override NavigationPlacement Navigation => ConfigurationNavigation.AdmissionControl;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

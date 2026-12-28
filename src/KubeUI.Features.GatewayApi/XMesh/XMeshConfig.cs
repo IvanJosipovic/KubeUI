@@ -9,6 +9,8 @@ internal sealed class XMeshConfig : GatewayApiCustomResourceConfig
 
     public override string? KindName => "XMesh";
 
+    protected override bool IncludeAdditionalPrinterColumns => true;
+
     protected override string Template => """
             kind: XMesh
             metadata:

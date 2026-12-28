@@ -8,8 +8,7 @@ public sealed partial class V1PriorityClassConfig : ResourceConfig<V1PriorityCla
         : base(serviceProvider)
     {
     }
-    public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.ConfigurationId);
-    public override int Order => 6;
+    public override NavigationPlacement Navigation => ConfigurationNavigation.SchedulingAndRuntime;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

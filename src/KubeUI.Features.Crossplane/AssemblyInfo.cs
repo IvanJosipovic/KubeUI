@@ -1,3 +1,1 @@
-using Avalonia.Markup.Declarative;
-
-[assembly: GenerateMarkupExtensionsForAvalonia(false)]
+using SVCSystems.Avalonia.CSharpUI;

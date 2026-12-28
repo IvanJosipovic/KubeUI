@@ -77,6 +77,9 @@ public static class NavigationGroupPath
 /// <summary>Defines ordering relative to built-in navigation sections.</summary>
 public static class NavigationSectionOrder
 {
+    /// <summary>Gets the section order immediately before the built-in custom resources section.</summary>
+    public static int BeforeCustomResources => NavigationSections.BeforeCustomResourcesOrder;
+
     /// <summary>Gets the first section order after the built-in custom resources section.</summary>
     public static int AfterCustomResources => NavigationSections.AfterCustomResourcesOrder;
 }

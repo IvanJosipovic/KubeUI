@@ -256,6 +256,27 @@ public class NavigationViewModelTests
         return links;
     }
 
+    private static NavigationItem? FindNavigationItem(
+        IEnumerable<NavigationItem> items,
+        Func<NavigationItem, bool> predicate)
+    {
+        foreach (var item in items)
+        {
+            if (predicate(item))
+            {
+                return item;
+            }
+
+            var nested = FindNavigationItem(item.NavigationItems, predicate);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
     private static async Task<int?> WaitForObservedCountAsync(IObservable<int>? count, int expected, int timeoutMs = 3000, CancellationToken cancellationToken = default)
     {
         cancellationToken = cancellationToken == default ? TestContext.Current.CancellationToken : cancellationToken;
@@ -421,7 +442,7 @@ public class NavigationViewModelTests
 
         await workspace.Connect();
         await WaitForAsync(() => clusterNode.NavigationItems.Count > 0);
-        clusterNode.NavigationItems.ShouldNotContain(item => item.Id == $"{workspace.Runtime.Name}-section-cilium");
+        FindNavigationItem(clusterNode.NavigationItems, item => item.Name == "Cilium").ShouldBeNull();
 
         await workspace.Runtime.SeedResource<V1CustomResourceDefinition>(true, TestContext.Current.CancellationToken);
         var crd = NavigationTestCustomResourceDefinitionFactory.Create(
@@ -444,7 +465,7 @@ public class NavigationViewModelTests
             TimeSpan.FromSeconds(10),
             cancellationToken: TestContext.Current.CancellationToken);
         var section = await WaitForValueAsync(
-            () => clusterNode.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-cilium"),
+            () => FindNavigationItem(clusterNode.NavigationItems, item => item.Name == "Cilium"),
             timeoutMs: 10000);
         section.ShouldNotBeNull();
 
@@ -458,7 +479,7 @@ public class NavigationViewModelTests
             .Any(definition => string.Equals(definition.Spec?.Group, "api.cilium.io", StringComparison.Ordinal))
             .ShouldBeTrue();
         await WaitForAsync(
-            () => clusterNode.NavigationItems.All(item => item.Id != $"{workspace.Runtime.Name}-section-cilium"),
+            () => FindNavigationItem(clusterNode.NavigationItems, item => item.Name == "Cilium") is null,
             timeoutMs: 10000);
     }
 
@@ -480,7 +501,7 @@ public class NavigationViewModelTests
         await workspace.Connect();
 
         var section = await WaitForValueAsync(
-            () => clusterNode.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-cilium"),
+            () => FindNavigationItem(clusterNode.NavigationItems, item => item.Name == "Cilium"),
             timeoutMs: 10000);
         section.ShouldNotBeNull();
     }
@@ -507,7 +528,7 @@ public class NavigationViewModelTests
         await workspace.Connect();
 
         var section = await WaitForValueAsync(
-            () => clusterNode.NavigationItems.SingleOrDefault(item => item.Id == $"{workspace.Runtime.Name}-section-cilium"),
+            () => FindNavigationItem(clusterNode.NavigationItems, item => item.Name == "Cilium"),
             timeoutMs: 10000);
         section.ShouldNotBeNull();
         workspace.GetResourceConfigs().ShouldNotContain(config => config.IsCustomResource);
@@ -537,8 +558,9 @@ public class NavigationViewModelTests
         await WaitForAsync(() => FindResourceLinks(node.NavigationItems, providerKind).Count == 2);
         var initialLinks = FindResourceLinks(node.NavigationItems, providerKind);
         var canonical = initialLinks.Single(link => link.Id == GetCanonicalLinkId(workspace, providerKind));
-        var sectionAlias = initialLinks.Single(link => link.Id.Contains("-section-resource-crossplane-", StringComparison.Ordinal));
-        var section = node.NavigationItems.Single(item => item.Id == $"{workspace.Runtime.Name}-section-crossplane");
+        var section = FindNavigationItem(node.NavigationItems, item => item.Name == "Crossplane").ShouldNotBeNull();
+        var sectionAlias = FindResourceLinks(section.NavigationItems, providerKind)
+            .Single(link => link != canonical);
         var group = section.NavigationItems.Single();
         section.IsExpanded = true;
         group.IsExpanded = true;
@@ -556,7 +578,7 @@ public class NavigationViewModelTests
             "Denied Managed Resources",
             canListAndWatch: false));
         await WaitForAsync(() => FindResourceLinks(node.NavigationItems, providerKind).Count == 0);
-        node.NavigationItems.ShouldContain(item => item.Id == $"{workspace.Runtime.Name}-section-crossplane");
+        FindNavigationItem(node.NavigationItems, item => item.Name == "Crossplane").ShouldNotBeNull();
 
         workspace.AddResourceConfigForTest(CreateConfiguredFakeCustomResourceConfig(typeof(TestCrossplaneManagedResourceDefinition), "Restored Managed Resources"));
         await WaitForAsync(() => FindResourceLinks(node.NavigationItems, providerKind).Count == 2);
@@ -589,7 +611,7 @@ public class NavigationViewModelTests
         await WaitForAsync(() => FindResourceLinks(node.NavigationItems, kind).Count == 2, timeoutMs: 10000);
         var links = FindResourceLinks(node.NavigationItems, kind);
         var canonical = links.Single(link => link.Id == GetCanonicalLinkId(workspace, kind));
-        var alias = links.Single(link => link.Id.Contains("-section-resource-crossplane-", StringComparison.Ordinal));
+        var alias = links.Single(link => link.Id != canonical.Id);
         alias.OpenCommand.ShouldBe(canonical.OpenCommand);
         alias.OpenInNewTabCommand.ShouldBe(canonical.OpenInNewTabCommand);
 
@@ -1884,11 +1906,11 @@ public class NavigationViewModelTests
         var clusterNode = vm.Clusters.Single(x => x.Cluster == workspace);
         var customResources = clusterNode.NavigationItems.Single(x => x.Name == "Custom Resource Definitions");
         // Provider sections are independent of built-in resource ordering and may follow custom resources.
-        var builtInResourceSections = new[] { "Workloads", "Configuration", "Network", "Storage", "Access Control" };
+        var builtInResourceSections = new[] { "Workloads", "Configuration", "Network", "Devices", "Storage", "Access Control" };
         clusterNode.NavigationItems
             .Where(x => builtInResourceSections.Contains(x.Name, StringComparer.Ordinal))
             .ShouldAllBe(x => x.Order < customResources.Order);
-        clusterNode.NavigationItems.ShouldContain(x => x.Name == "Helm");
+        clusterNode.NavigationItems.ShouldContain(x => x.Name == "Integrations");
     }
 
     [AvaloniaFact]

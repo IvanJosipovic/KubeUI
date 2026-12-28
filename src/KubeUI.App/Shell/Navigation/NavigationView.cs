@@ -4,6 +4,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
+using Avalonia.Styling;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
 using KubeUI.App.Infrastructure;
@@ -36,11 +37,14 @@ public sealed class NavigationView : KubeUIView<NavigationViewModel>
             .Styles(
                 new Style<TreeViewItem>()
                     .Setter(TreeViewItem.IsExpandedProperty, CompiledBinding.Create<IExpandableNavigationNode, bool>(x => x.IsExpanded, mode: BindingMode.TwoWay)),
-                new Style<Image>()
-                    .Setter(HeightProperty, 16.0)
-                    .Setter(WidthProperty, 16.0)
-                    .Setter(MarginProperty, new Thickness(0, 0, 4, 0)),
-                new Style<FluentIcon>()
+                new Style<Control>(
+                    selector => Selectors.Or(
+                        selector.OfType<Image>(),
+                        selector.OfType<FluentIcon>(),
+                        selector.OfType<ThemedSvgImage>()),
+                    expression: null,
+                    callerFile: null,
+                    treatAsTraversal: true)
                     .Setter(HeightProperty, 16.0)
                     .Setter(WidthProperty, 16.0)
                     .Setter(MarginProperty, new Thickness(0, 0, 4, 0))
@@ -172,8 +176,6 @@ public sealed class NavigationView : KubeUIView<NavigationViewModel>
                             .Data(item, x => x.StyleIcon, BindingMode.OneWay, new StringToGeometryConverter())
                             .IsVisible(item, x => x.StyleIcon, BindingMode.OneWay, Converters.NotNull),
                         new ThemedSvgImage()
-                            .Width(16)
-                            .Height(16)
                             .BindValue(ThemedSvgImage.SourcePathProperty, CompiledBinding.Create<NavigationItem, string?>(x => x.SvgIcon, item))
                             .BindValue(ThemedSvgImage.DarkSourcePathProperty, CompiledBinding.Create<NavigationItem, string?>(x => x.SvgIconDark, item))
                             .IsVisible(item, x => x.SvgIcon, BindingMode.OneWay, Converters.NotNull),

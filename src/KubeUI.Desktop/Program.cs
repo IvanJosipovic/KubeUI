@@ -7,8 +7,9 @@ using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Markup.Declarative;
+using SVCSystems.Avalonia.CSharpUI;
 using Avalonia.Threading;
+using KubernetesClient.Informer.Client;
 #if DEBUG
 using Declarative.Avalonia.AgentTools;
 #endif
@@ -86,7 +87,7 @@ internal static class Program
             .ConfigureFonts(fontManager => fontManager.AddFontCollection(new CascadiaMonoFontCollection()))
             .WithInterFont()
             .UseServiceProvider(services)
-            .UseComponentControlFactory(type => CreateComponentControl(type, services))
+            .UseControlFactory(type => CreateComponentControl(type, services))
             .UseViewInitializationStrategy(ViewInitializationStrategy.Lazy);
 #if DEBUG
         if (enableDevelopmentTools)
@@ -319,6 +320,7 @@ internal static class Program
                     .AddSource(AgentActivitySource.SourceName)
                     .AddSource(KubeUIAvaloniaServiceCollectionExtensions.KubernetesActivitySourceName)
                     .AddSource(Instrumentation.SourceName)
+                    .AddSource(InformerDiagnostics.ActivitySourceName)
                     .AddHttpClientInstrumentation()
                     .AddOtlpExporter(e =>
                     {

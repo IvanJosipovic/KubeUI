@@ -72,6 +72,7 @@ public static partial class KubeUIShellServiceCollectionExtensions
             ?? throw new InvalidOperationException("The settings service must provide cluster preferences."));
         services.AddSingleton<IFeatureProvider, SettingsFeatureProvider>();
         services.AddSingleton<IFeatureClient, FeatureClient>();
+        services.AddSingleton<INavigationSectionProvider, GitOpsNavigationSectionProvider>();
         services.AddSingleton<INavigationSectionProvider>(sp => new HelmNavigationSectionProvider(
             sp.GetRequiredService<IFeatureClient>().GetBooleanValue(FeatureFlagKeys.Helm, false)));
         services.AddSingleton<INavigationSectionProvider>(sp => new HubbleNavigationSectionProvider(

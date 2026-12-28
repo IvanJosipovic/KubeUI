@@ -9,15 +9,19 @@ public static class NavigationSections
     public const string ConfigurationId = "configuration";
     /// <summary>Stable id of the Network section.</summary>
     public const string NetworkId = "network";
+    /// <summary>Stable id of the Devices section.</summary>
+    public const string DevicesId = "devices";
     /// <summary>Stable id of the Storage section.</summary>
     public const string StorageId = "storage";
     /// <summary>Stable id of the Access Control section.</summary>
     public const string AccessControlId = "access-control";
     /// <summary>Stable id of the Custom Resources section.</summary>
     public const string CustomResourcesId = "custom-resources";
-    /// <summary>Stable id of the Cilium section.</summary>
+    /// <summary>Stable id of the Integrations section.</summary>
+    public const string IntegrationsId = "integrations";
+    /// <summary>Legacy Cilium section id. Cilium is now grouped under the Network section.</summary>
+    [Obsolete("Cilium is grouped under the Network section. Use NetworkId instead.")]
     public const string CiliumId = "cilium";
-
     /// <summary>Gets the Workloads section.</summary>
     public static NavigationSection Workloads { get; } = new(
         WorkloadsId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Workloads.CurrentValue()!, 8, null);
@@ -30,6 +34,10 @@ public static class NavigationSections
     public static NavigationSection Network { get; } = new(
         NetworkId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Network.CurrentValue()!, 10, null);
 
+    /// <summary>Gets the Devices section.</summary>
+    public static NavigationSection Devices { get; } = new(
+        DevicesId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Devices.CurrentValue()!, 11, null);
+
     /// <summary>Gets the Storage section.</summary>
     public static NavigationSection Storage { get; } = new(
         StorageId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Storage.CurrentValue()!, 12, null);
@@ -40,7 +48,14 @@ public static class NavigationSections
 
     /// <summary>Gets the Custom Resources section.</summary>
     public static NavigationSection CustomResources { get; } = new(
-        CustomResourcesId, ResourcesLanguageManager.Instance.ResourceConfig_Category_CustomResourceDefinitions.CurrentValue()!, 14, null);
+        CustomResourcesId, ResourcesLanguageManager.Instance.ResourceConfig_Category_CustomResourceDefinitions.CurrentValue()!, 15, null);
+
+    /// <summary>Gets the Integrations section.</summary>
+    public static NavigationSection Integrations { get; } = new(
+        IntegrationsId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Integrations.CurrentValue()!, 16, null);
+
+    /// <summary>Order used by navigation sections immediately before custom resources.</summary>
+    public static int BeforeCustomResourcesOrder => CustomResources.Order - 1;
 
     /// <summary>Order used by navigation sections that follow the custom resources section.</summary>
     public static int AfterCustomResourcesOrder => CustomResources.Order + 1;
@@ -52,9 +67,11 @@ public static class NavigationSections
         Workloads,
         Configuration,
         Network,
+        Devices,
         Storage,
         AccessControl,
         CustomResources,
+        Integrations,
     ];
 
     /// <summary>Finds a built-in section by id.</summary>

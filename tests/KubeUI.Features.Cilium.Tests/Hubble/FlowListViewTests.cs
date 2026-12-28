@@ -8,12 +8,11 @@ using Avalonia.VisualTree;
 using KubeUI.App.Tests.Infra;
 using KubeUI.Controls.Layout;
 using KubeUI.Features.Cilium.Hubble;
-using KubeUI.Features.Cilium.Hubble;
 using KubeUI.Features.Clusters.Presentation;
 using KubeUI.Testing.Utilities;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
-using Ursa.Controls;
+using NumericUpDown = Avalonia.Controls.NumericUpDown;
 
 namespace KubeUI.Features.Cilium.Tests.Hubble;
 
@@ -65,8 +64,9 @@ public sealed class FlowListViewTests
         await TestApplicationExtensions.WaitForUiAsync(TestContext.Current.CancellationToken);
 
         var toolbar = view.GetVisualDescendants().OfType<CompactToolbar>().Single();
-        var namespaceSelector = toolbar.GetVisualDescendants().OfType<MultiComboBox>().Single();
-        namespaceSelector.PlaceholderText.ShouldBe("Filter Namespace(s)");
+        var namespaceSelector = toolbar.GetVisualDescendants().OfType<NamespaceScopePicker>().Single();
+        namespaceSelector.GetVisualDescendants().OfType<TextBox>().Single()
+            .PlaceholderText.ShouldBe("Filter Namespace(s)");
 
         var searchBox = toolbar.GetVisualDescendants()
             .OfType<TextBox>()
@@ -86,7 +86,7 @@ public sealed class FlowListViewTests
 
         toolbar.GetVisualDescendants().OfType<ComboBox>().ShouldBeEmpty();
 
-        toolbar.GetVisualDescendants().OfType<Avalonia.Controls.NumericUpDown>().ShouldBeEmpty();
+        toolbar.GetVisualDescendants().OfType<NumericUpDown>().ShouldBeEmpty();
         toolbar.GetVisualDescendants().OfType<ToggleButton>().ShouldHaveSingleItem();
         toolbar.GetVisualDescendants()
             .OfType<Button>()
