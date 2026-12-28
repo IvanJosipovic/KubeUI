@@ -26,7 +26,9 @@ internal static class YamlDotNetDiagnosticFactory
             && !IsUnmappedMemberException(jsonException)
             && TryGetJsonValueLocation(yaml, jsonException.Path, out var jsonLocation))
         {
-            var field = jsonException.Path?.Split('.', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "value";
+            var field = TryParseJsonPath(jsonException.Path, out var path)
+                ? path.LastOrDefault(static segment => segment.Property is not null).Property ?? "value"
+                : "value";
             return [CreateDiagnostic(jsonLocation, $"Value for {field} is not in the correct format.")];
         }
 
