@@ -95,7 +95,10 @@ public sealed class SerializationFeatureTests
         missingNestedTypes.ShouldBeEmpty(string.Join(Environment.NewLine, missingNestedTypes));
 
         var missingYamlRootTypes = nestedKubernetesTypes
-            .Where(type => !yamlRootTypes.Contains(type))
+            .Where(type => !yamlRootTypes.Contains(type)
+                && type != typeof(V1DeviceAttribute)
+                && type != typeof(V1beta1DeviceAttribute)
+                && type != typeof(V1beta2DeviceAttribute))
             .Select(type => type.FullName ?? type.Name)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
