@@ -1107,6 +1107,25 @@ public sealed class ResourceFeatureConfigTests
         resourceSlice.Columns().Select(column => column.Key).ShouldBe(["name", "driver", "pool", "node", "devices", "age"]);
     }
 
+    [AvaloniaFact]
+    public void network_and_access_control_use_functional_order()
+    {
+        ResolveConfig<V1ServiceConfig>().Order.ShouldBe(0);
+        ResolveConfig<Core.v1.Endpoints.V1EndpointsConfig>().Order.ShouldBe(1);
+        ResolveConfig<V1EndpointSliceConfig>().Order.ShouldBe(2);
+        ResolveConfig<V1IngressConfig>().Order.ShouldBe(3);
+        ResolveConfig<V1IngressClassConfig>().Order.ShouldBe(4);
+        ResolveConfig<V1NetworkPolicyConfig>().Order.ShouldBe(5);
+
+        ResolveConfig<V1ServiceAccountConfig>().Order.ShouldBe(0);
+        ResolveConfig<V1CertificateSigningRequestConfig>().Order.ShouldBe(1);
+        ResolveConfig<V1beta1ClusterTrustBundleConfig>().Order.ShouldBe(2);
+        ResolveConfig<V1ClusterRoleConfig>().Order.ShouldBe(3);
+        ResolveConfig<V1ClusterRoleBindingConfig>().Order.ShouldBe(4);
+        ResolveConfig<V1RoleConfig>().Order.ShouldBe(5);
+        ResolveConfig<V1RoleBindingConfig>().Order.ShouldBe(6);
+    }
+
     [AvaloniaFact] public void access_control_section_is_localized() => AssertSection<V1RoleConfig>(NavigationSections.AccessControlId, "Access Control");
     [AvaloniaFact] public void devices_section_is_localized() => AssertSection<V1DeviceClassConfig>(NavigationSections.DevicesId, "Devices");
 

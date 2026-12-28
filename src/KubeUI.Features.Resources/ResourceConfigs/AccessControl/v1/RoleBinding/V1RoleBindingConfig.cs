@@ -11,7 +11,7 @@ public sealed partial class V1RoleBindingConfig : ResourceConfig<V1RoleBinding>
 
     public override bool IsNamespaced => true;
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.AccessControlId);
-    public override int Order => 4;
+    public override int Order => 6;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

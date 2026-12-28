@@ -240,6 +240,7 @@ public sealed class GatewayApiConfigTests
         standard.Configure(CreateDefinition(StandardGroup, "v1", "HTTPRoute", "standard"));
         standard.Navigation.SectionId.ShouldBe(NavigationSections.NetworkId);
         standard.Navigation.Groups.Select(static group => group.Id).ShouldBe(["gateway"]);
+        standard.Navigation.Groups[0].Order.ShouldBe(10);
         standard.Navigation.Groups[0].SvgIcon.ShouldBe(GatewayApiCustomResourceConfig.IconAssetPath);
 
         var experimental = new HTTPRouteConfig();

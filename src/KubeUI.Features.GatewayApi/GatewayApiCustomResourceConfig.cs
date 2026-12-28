@@ -37,7 +37,7 @@ internal abstract class GatewayApiCustomResourceConfig : CustomResourceConfig
                 _cachedNavigation = NavigationPlacement.InSection(
                     NavigationSectionIds.Network,
                     [
-                        new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 0, null, IconAssetPath),
+                        new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 10, null, IconAssetPath),
                         new NavigationGroup("experimental", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_ExperimentalGroup.CurrentValue()!, int.MaxValue, Icon.Beaker),
                     ]);
             }
@@ -45,7 +45,7 @@ internal abstract class GatewayApiCustomResourceConfig : CustomResourceConfig
             {
                 _cachedNavigation = NavigationPlacement.InSection(
                     NavigationSectionIds.Network,
-                    [new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 0, null, IconAssetPath)]);
+                    [new NavigationGroup("gateway", GatewayApiLanguageManager.Instance.GatewayApiCustomResourceConfig_GatewayGroup.CurrentValue()!, 10, null, IconAssetPath)]);
             }
 
             return _cachedNavigation;

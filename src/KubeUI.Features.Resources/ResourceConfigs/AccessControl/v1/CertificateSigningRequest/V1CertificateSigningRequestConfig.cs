@@ -11,7 +11,7 @@ public sealed partial class V1CertificateSigningRequestConfig : ResourceConfig<V
 
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.AccessControlId);
 
-    public override int Order => 5;
+    public override int Order => 1;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

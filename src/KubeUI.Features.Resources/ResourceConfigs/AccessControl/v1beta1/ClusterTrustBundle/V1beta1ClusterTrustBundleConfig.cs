@@ -11,7 +11,7 @@ public sealed partial class V1beta1ClusterTrustBundleConfig : ResourceConfig<V1b
 
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.AccessControlId);
 
-    public override int Order => 6;
+    public override int Order => 2;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {

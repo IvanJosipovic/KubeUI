@@ -11,7 +11,7 @@ public sealed partial class V1EndpointsConfig : ResourceConfig<V1Endpoints>
 
     public override bool IsNamespaced => true;
     public override NavigationPlacement Navigation => NavigationPlacement.InSection(NavigationSections.NetworkId);
-    public override int Order => 20;
+    public override int Order => 1;
 
     protected override IList<IResourceListColumn> CreateDefaultColumns()
     {
