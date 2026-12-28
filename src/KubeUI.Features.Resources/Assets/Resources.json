@@ -241,6 +241,7 @@
   "ResourceConfig_Category_Configuration": "Configuration",
   "ResourceConfig_Category_CustomResourceDefinitions": "Custom Resource Definitions",
   "ResourceConfig_Category_Devices": "Devices",
+  "ResourceConfig_Category_Integrations": "Integrations",
   "ResourceConfig_Category_Network": "Network",
   "ResourceConfig_Category_Storage": "Storage",
   "ResourceConfig_Category_Workloads": "Workloads",

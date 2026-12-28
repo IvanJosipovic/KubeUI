@@ -17,6 +17,8 @@ public static class NavigationSections
     public const string AccessControlId = "access-control";
     /// <summary>Stable id of the Custom Resources section.</summary>
     public const string CustomResourcesId = "custom-resources";
+    /// <summary>Stable id of the Integrations section.</summary>
+    public const string IntegrationsId = "integrations";
     /// <summary>Legacy Cilium section id. Cilium is now grouped under the Network section.</summary>
     [Obsolete("Cilium is grouped under the Network section. Use NetworkId instead.")]
     public const string CiliumId = "cilium";
@@ -48,6 +50,10 @@ public static class NavigationSections
     public static NavigationSection CustomResources { get; } = new(
         CustomResourcesId, ResourcesLanguageManager.Instance.ResourceConfig_Category_CustomResourceDefinitions.CurrentValue()!, 15, null);
 
+    /// <summary>Gets the Integrations section.</summary>
+    public static NavigationSection Integrations { get; } = new(
+        IntegrationsId, ResourcesLanguageManager.Instance.ResourceConfig_Category_Integrations.CurrentValue()!, 16, null);
+
     /// <summary>Order used by navigation sections immediately before custom resources.</summary>
     public static int BeforeCustomResourcesOrder => CustomResources.Order - 1;
 
@@ -65,6 +71,7 @@ public static class NavigationSections
         Storage,
         AccessControl,
         CustomResources,
+        Integrations,
     ];
 
     /// <summary>Finds a built-in section by id.</summary>

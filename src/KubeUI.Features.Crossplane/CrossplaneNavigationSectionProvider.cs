@@ -15,13 +15,7 @@ internal sealed class CrossplaneNavigationSectionProvider : INavigationSectionPr
 
     public CrossplaneNavigationSectionProvider()
     {
-        Section = new NavigationSection(
-            "crossplane",
-            CrossplaneLanguageManager.Instance.CrossplaneNavigationSectionProvider_SectionTitle.CurrentValue()!,
-            NavigationSectionOrder.AfterCustomResources,
-            null,
-            IconAssetPath,
-            IconDarkAssetPath);
+        Section = NavigationSections.Integrations;
 
         Documents =
         [
@@ -57,22 +51,38 @@ internal sealed class CrossplaneNavigationSectionProvider : INavigationSectionPr
     }
 
     private static bool IsCrossplaneApiGroup(string? group)
-        => string.Equals(group, "crossplane.io", StringComparison.Ordinal)
-           || group?.EndsWith(".crossplane.io", StringComparison.Ordinal) == true;
+        => IsGroupOrSubgroup(group, "crossplane.io")
+           || IsGroupOrSubgroup(group, "upbound.io");
+
+    private static bool IsGroupOrSubgroup(string? group, string root)
+        => string.Equals(group, root, StringComparison.Ordinal)
+           || group?.EndsWith("." + root, StringComparison.Ordinal) == true;
 
     public IReadOnlyList<NavigationDocument> Documents { get; }
+
+    public NavigationPlacement DocumentPlacement => NavigationPlacement.InSection(
+        Section.Id,
+        [CreateCrossplaneGroup()]);
 
     public NavigationPlacement? Place(IResourceConfig resource)
     {
         var group = resource.Kind.Group ?? string.Empty;
-        if (!string.Equals(group, "crossplane.io", StringComparison.Ordinal)
-            && !group.EndsWith(".crossplane.io", StringComparison.Ordinal))
+        if (!IsCrossplaneApiGroup(group))
         {
             return null;
         }
 
         return NavigationPlacement.InSection(
             Section.Id,
-            NavigationGroupPath.CreateCustomResourceGroups(group));
+            [CreateCrossplaneGroup(), .. NavigationGroupPath.CreateCustomResourceGroups(group)]);
     }
+
+    private static NavigationGroup CreateCrossplaneGroup()
+        => new(
+            "crossplane",
+            CrossplaneLanguageManager.Instance.CrossplaneNavigationSectionProvider_SectionTitle.CurrentValue()!,
+            0,
+            null,
+            IconAssetPath,
+            IconDarkAssetPath);
 }
