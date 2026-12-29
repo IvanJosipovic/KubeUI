@@ -22,12 +22,12 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
     public KubernetesYamlSerializer(JsonSerializerOptions jsonOptions)
     {
         ArgumentNullException.ThrowIfNull(jsonOptions);
-        _jsonOptions = jsonOptions;
-        _strictJsonOptions = new JsonSerializerOptions(jsonOptions)
+        _jsonOptions = CreateOrderedJsonOptions(jsonOptions);
+        _strictJsonOptions = new JsonSerializerOptions(_jsonOptions)
         {
             UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
         };
-        _jsonElementTypeInfo = (JsonTypeInfo<JsonElement>)GetJsonTypeInfo(jsonOptions, typeof(JsonElement));
+        _jsonElementTypeInfo = (JsonTypeInfo<JsonElement>)GetJsonTypeInfo(_jsonOptions, typeof(JsonElement));
         _strictJsonElementTypeInfo = (JsonTypeInfo<JsonElement>)GetJsonTypeInfo(_strictJsonOptions, typeof(JsonElement));
         _yamlOptions = new YamlSerializerOptions
         {
@@ -45,9 +45,9 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
     {
         try
         {
-            var (json, typeInfo) = SerializeToElement(value);
+            var json = SerializeToElement(value);
             return SvcYamlSerializer.Serialize(
-                SortJsonElement(json, typeInfo),
+                json,
                 _jsonElementTypeInfo,
                 _yamlOptions);
         }
@@ -230,81 +230,25 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
         return ReadDocument(writer.ToString(), strict);
     }
 
-    private (JsonElement Json, JsonTypeInfo TypeInfo) SerializeToElement(object value)
+    private JsonElement SerializeToElement(object value)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (value is K8SConfiguration config)
         {
             var typeInfo = (JsonTypeInfo<KubeConfigJsonModel>)GetJsonTypeInfo(
                 _jsonOptions, typeof(KubeConfigJsonModel));
-            return (JsonSerializer.SerializeToElement(KubeConfigJsonModel.From(config), typeInfo), typeInfo);
+            return JsonSerializer.SerializeToElement(KubeConfigJsonModel.From(config), typeInfo);
         }
 
         if (value is NamedExtension extension)
         {
             var typeInfo = (JsonTypeInfo<NamedExtensionJsonModel>)GetJsonTypeInfo(
                 _jsonOptions, typeof(NamedExtensionJsonModel));
-            return (JsonSerializer.SerializeToElement(NamedExtensionJsonModel.From(extension), typeInfo), typeInfo);
+            return JsonSerializer.SerializeToElement(NamedExtensionJsonModel.From(extension), typeInfo);
         }
 
         var rootTypeInfo = GetJsonTypeInfo(_jsonOptions, value.GetType());
-        return (JsonSerializer.SerializeToElement(value, rootTypeInfo), rootTypeInfo);
-    }
-
-    private JsonElement SortJsonElement(JsonElement value, JsonTypeInfo typeInfo)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-        {
-            WriteSortedJson(writer, value, typeInfo);
-        }
-
-        return JsonDocument.Parse(stream.ToArray()).RootElement.Clone();
-    }
-
-    private void WriteSortedJson(Utf8JsonWriter writer, JsonElement value, JsonTypeInfo? typeInfo)
-    {
-        switch (value.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                var properties = value.EnumerateObject().ToArray();
-                if (typeInfo?.Kind == JsonTypeInfoKind.Object)
-                {
-                    properties = properties
-                        .OrderBy(property => property.Name, StringComparer.Ordinal)
-                        .ToArray();
-                }
-
-                foreach (var property in properties)
-                {
-                    writer.WritePropertyName(property.Name);
-                    var propertyInfo = typeInfo?.Properties.FirstOrDefault(
-                        candidate => string.Equals(candidate.Name, property.Name, StringComparison.Ordinal));
-                    var propertyTypeInfo = propertyInfo is null
-                        ? null
-                        : GetJsonTypeInfo(_jsonOptions, propertyInfo.PropertyType);
-                    WriteSortedJson(writer, property.Value, propertyTypeInfo);
-                }
-
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                var elementTypeInfo = typeInfo?.ElementType is null
-                    ? null
-                    : GetJsonTypeInfo(_jsonOptions, typeInfo.ElementType);
-                foreach (var item in value.EnumerateArray())
-                {
-                    WriteSortedJson(writer, item, elementTypeInfo);
-                }
-
-                writer.WriteEndArray();
-                break;
-            default:
-                value.WriteTo(writer);
-                break;
-        }
+        return JsonSerializer.SerializeToElement(value, rootTypeInfo);
     }
 
     private static JsonTypeInfo GetJsonTypeInfo(JsonSerializerOptions options, Type type) =>
@@ -312,6 +256,43 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
         ?? throw new NotSupportedException($"JSON metadata is not available for YAML type {type.FullName}.");
 
     private JsonSerializerOptions GetJsonOptions(bool strict) => strict ? _strictJsonOptions : _jsonOptions;
+
+    private static JsonSerializerOptions CreateOrderedJsonOptions(JsonSerializerOptions source)
+    {
+        if (source.TypeInfoResolver is null)
+        {
+            throw new InvalidOperationException("Kubernetes YAML serialization requires an explicit JSON type-info resolver.");
+        }
+
+        var options = new JsonSerializerOptions(source)
+        {
+            TypeInfoResolver = source.TypeInfoResolver.WithAddedModifier(static typeInfo =>
+            {
+                if (typeInfo.Kind != JsonTypeInfoKind.Object)
+                {
+                    return;
+                }
+
+                var index = 0;
+                foreach (var property in typeInfo.Properties
+                    .OrderBy(GetPropertyPriority)
+                    .ThenBy(static property => property.Name, StringComparer.Ordinal))
+                {
+                    property.Order = index++;
+                }
+            }),
+        };
+        options.MakeReadOnly();
+        return options;
+    }
+
+    private static int GetPropertyPriority(JsonPropertyInfo property) =>
+        property.Name switch
+        {
+            "apiVersion" => 0,
+            "kind" => 1,
+            _ => 2,
+        };
 
     private static YamlException AnnotateJsonException(string yaml, YamlException exception)
     {

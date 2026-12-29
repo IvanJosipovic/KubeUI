@@ -175,6 +175,26 @@ public class KubernetesYamlTests : IDisposable
     }
 
     [Fact]
+    public void Serialize_PutsKubernetesHeadersFirstAndSortsRemainingRootProperties()
+    {
+        var configMap = new V1ConfigMap
+        {
+            ApiVersion = V1ConfigMap.KubeApiVersion,
+            Kind = V1ConfigMap.KubeKind,
+            Metadata = new V1ObjectMeta { Name = "header-order" },
+            Data = new Dictionary<string, string> { ["zeta"] = "last" },
+        };
+
+        var yaml = KubernetesYaml.Serialize(configMap);
+        var rootProperties = yaml.ReplaceLineEndings("\n").Split('\n')
+            .Where(static line => line.Length > 0 && !char.IsWhiteSpace(line[0]))
+            .Select(static line => line[..line.IndexOf(':')])
+            .ToArray();
+
+        rootProperties.ShouldBe(["apiVersion", "kind", "data", "metadata"]);
+    }
+
+    [Fact]
     public void KubeConfigNamedExtension_RoundTripsDynamicExtensionValues()
     {
         using var jsonDocument = JsonDocument.Parse("""{"items":["first",2]}""");
