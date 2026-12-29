@@ -1,13 +1,40 @@
+using System.Collections.Specialized;
 using DynamicData;
 using DynamicData.Kernel;
 using k8s;
 using k8s.Models;
+using KubernetesClient.Informer.Client;
+using Moq;
 using Shouldly;
 
 namespace KubeUI.Kubernetes.Tests.Clients;
 
 public sealed class ContainerClassTests
 {
+    [Fact]
+    public void QueryTopObservesCurrentItemsAndRemainsUsableAfterClear()
+    {
+        var container = new ContainerClass<V1Pod>();
+        var initial = NamedPod("initial", "default");
+        var later = NamedPod("ahead", "default");
+        var comparer = Comparer<IKubernetesObject<V1ObjectMeta>>.Create((left, right) =>
+            string.CompareOrdinal(left.Metadata?.Name, right.Metadata?.Name));
+
+        container.Items.AddOrUpdate(initial);
+
+        container.QueryTop(static _ => true, comparer, 1, TestContext.Current.CancellationToken).ShouldBe([initial]);
+
+        container.Items.AddOrUpdate(later);
+        container.QueryTop(static _ => true, comparer, 1, TestContext.Current.CancellationToken).ShouldBe([later]);
+
+        container.Clear();
+
+        container.Items.Items.ShouldBeEmpty();
+
+        container.Items.AddOrUpdate(later);
+        container.QueryTop(static _ => true, comparer, 1, TestContext.Current.CancellationToken).ShouldBe([later]);
+    }
+
     [Fact]
     public void SourceCacheUsesNamespaceAndNameAsResourceIdentity()
     {
@@ -107,6 +134,25 @@ public sealed class ContainerClassTests
         cancellation.Cancel();
         Should.Throw<OperationCanceledException>(() => container.QueryTop(
             _ => true, comparer, 1, cancellation.Token));
+    }
+
+    [Fact]
+    public void InformerCollectionRaisesNotifications()
+    {
+        var informer = new Mock<IResourceInformer>();
+        var container = new ContainerClass<V1Pod>();
+        var actions = new List<NotifyCollectionChangedAction>();
+        container.Informers.CollectionChanged += (_, args) => actions.Add(args.Action);
+
+        container.Informers.Add(informer.Object);
+        container.Informers.Remove(informer.Object);
+
+        actions.ShouldBe([
+            NotifyCollectionChangedAction.Add,
+            NotifyCollectionChangedAction.Remove
+        ]);
+
+        container.Clear();
     }
 
     private static V1Pod Pod(string @namespace = "default")

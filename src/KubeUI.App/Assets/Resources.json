@@ -52,6 +52,7 @@
   "MainWindow_Title": "KubeUI",
   "NavigationView_ContextMenu_Connect": "Connect",
   "NavigationView_ContextMenu_Disconnect": "Disconnect",
+  "NavigationView_ContextMenu_InformerStats": "Informer Statistics",
   "NavigationView_ContextMenu_Open": "Open",
   "NavigationView_ContextMenu_OpenNewTab": "Open New Tab",
   "NavigationView_ContextMenu_Settings": "Settings",

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -1343,6 +1344,8 @@ public interface IResourceContainer
 {
     int InformerCount { get; }
     bool IsSeeded { get; }
+    /// <summary>Gets the active informer instances in notification order.</summary>
+    ObservableCollection<IResourceInformer> Informers { get; }
     IObservable<ResourceChange> ConnectChanges(GroupApiVersionKind kind);
     IObservable<int> ConnectCount();
     IReadOnlyList<IKubernetesObject<V1ObjectMeta>> Snapshot();
@@ -1371,13 +1374,6 @@ public interface IClearableResourceContainer : IResourceContainer
 public partial class ContainerClass<T> : ObservableObject, IClearableResourceContainer where T : class, IKubernetesObject<V1ObjectMeta>, new()
 {
     private Lazy<Task>? _seedTask;
-    private readonly ConcurrentDictionary<ResourceCacheKey, T> _queryItems = new();
-    private IDisposable _queryIndexSubscription;
-
-    public ContainerClass()
-    {
-        _queryIndexSubscription = SubscribeToQueryIndex();
-    }
 
     public int InformerCount => Informers.Count;
 
@@ -1426,10 +1422,10 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
         var reverseComparer = Comparer<IKubernetesObject<V1ObjectMeta>>.Create(
             (left, right) => comparer.Compare(right, left));
         var best = new PriorityQueue<IKubernetesObject<V1ObjectMeta>, IKubernetesObject<V1ObjectMeta>>(reverseComparer);
-        foreach (var item in _queryItems)
+        foreach (var item in Items.Items)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var resource = (IKubernetesObject<V1ObjectMeta>)item.Value;
+            var resource = (IKubernetesObject<V1ObjectMeta>)item;
             if (!predicate(resource))
                 continue;
 
@@ -1454,8 +1450,7 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
         return results;
     }
 
-    [ObservableProperty]
-    public partial List<IResourceInformer> Informers { get; set; } = [];
+    public ObservableCollection<IResourceInformer> Informers { get; } = [];
 
     [ObservableProperty]
     public partial List<IResourceInformerRegistration> InformerRegistrations { get; set; } = [];
@@ -1495,24 +1490,10 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
 
         Informers.Clear();
         Items.Clear();
-        _queryItems.Clear();
-        _queryIndexSubscription.Dispose();
-        _queryIndexSubscription = SubscribeToQueryIndex();
         Interlocked.Exchange(ref _seedTask, null);
         Initialized = false;
     }
 
-    private IDisposable SubscribeToQueryIndex()
-        => Items.Connect().Subscribe(changes =>
-        {
-            foreach (var change in changes)
-            {
-                if (change.Reason == ChangeReason.Remove)
-                    _queryItems.TryRemove(change.Key, out _);
-                else
-                    _queryItems[change.Key] = change.Current;
-            }
-        });
 }
 
 public sealed class OperationKeyHandler : DelegatingHandler

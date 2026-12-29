@@ -14,6 +14,7 @@ internal sealed class NavigationClusterCatalogSynchronizer : IDisposable
     private readonly Action<ClusterWorkspace> _reconcile;
     private readonly ICommand _toggleConnectionCommand;
     private readonly ICommand _openSettingsCommand;
+    private readonly ICommand _openInformerStatsCommand;
     private readonly ILogger<NavigationClusterCatalogSynchronizer> _logger;
     private readonly Dictionary<ClusterWorkspace, ClusterNavigationNode> _nodesByWorkspace = [];
     private readonly Dictionary<IClusterRuntime, ClusterWorkspace> _workspacesByRuntime = [];
@@ -27,6 +28,7 @@ internal sealed class NavigationClusterCatalogSynchronizer : IDisposable
         Action<ClusterWorkspace> reconcile,
         ICommand toggleConnectionCommand,
         ICommand openSettingsCommand,
+        ICommand openInformerStatsCommand,
         ILogger<NavigationClusterCatalogSynchronizer> logger)
     {
         _catalog = catalog;
@@ -36,6 +38,7 @@ internal sealed class NavigationClusterCatalogSynchronizer : IDisposable
         _reconcile = reconcile;
         _toggleConnectionCommand = toggleConnectionCommand;
         _openSettingsCommand = openSettingsCommand;
+        _openInformerStatsCommand = openInformerStatsCommand;
         _logger = logger;
 
         if (_catalog.Clusters is INotifyCollectionChanged collection)
@@ -225,6 +228,7 @@ internal sealed class NavigationClusterCatalogSynchronizer : IDisposable
         {
             ToggleConnectionCommand = _toggleConnectionCommand,
             OpenSettingsCommand = _openSettingsCommand,
+            OpenInformerStatsCommand = _openInformerStatsCommand,
         };
 
         _nodes.Insert(GetInsertIndex(workspace), node);
