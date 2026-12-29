@@ -1,11 +1,14 @@
 using k8s.KubeConfigModels;
+using KubeUI.Kubernetes.Serialization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 
 namespace KubeUI.Kubernetes.Tests.Clusters.Discovery;
 
-public class KubeConfigDiscoveryTests
+public class KubeConfigDiscoveryTests : IDisposable
 {
+    private readonly KubernetesTestYamlSerializer _yamlSerializer = new(jsonAllowReflection: false);
+
     private const string ValidKubeConfig = """
         apiVersion: v1
         kind: Config
@@ -37,7 +40,7 @@ public class KubeConfigDiscoveryTests
         var cache = Directory.CreateDirectory(Path.Combine(directory.Path, "cache"));
         Write(cache.FullName, "nested", ValidKubeConfig);
 
-        var discovery = new KubeConfigDiscovery(NullLogger<KubeConfigDiscovery>.Instance);
+        var discovery = CreateDiscovery();
 
         discovery.DiscoverFiles(directory.Path).ShouldBe([extra, config]);
     }
@@ -45,7 +48,7 @@ public class KubeConfigDiscoveryTests
     [Fact]
     public void DiscoverFiles_returns_empty_for_missing_directory()
     {
-        var discovery = new KubeConfigDiscovery(NullLogger<KubeConfigDiscovery>.Instance);
+        var discovery = CreateDiscovery();
 
         discovery.DiscoverFiles(Path.Combine(Path.GetTempPath(), $"kubeui-missing-{Guid.NewGuid():N}")).ShouldBeEmpty();
     }
@@ -55,7 +58,7 @@ public class KubeConfigDiscoveryTests
     {
         using var directory = new TemporaryDirectory();
         var path = Write(directory.Path, ".kubeconfig", ValidKubeConfig);
-        var discovery = new KubeConfigDiscovery(NullLogger<KubeConfigDiscovery>.Instance);
+        var discovery = CreateDiscovery();
 
         discovery.IsKubeConfig(path).ShouldBeTrue();
         discovery.DiscoverFiles(directory.Path).ShouldBeEmpty();
@@ -64,10 +67,19 @@ public class KubeConfigDiscoveryTests
     [Fact]
     public void IsKubeConfig_returns_false_for_missing_file()
     {
-        var discovery = new KubeConfigDiscovery(NullLogger<KubeConfigDiscovery>.Instance);
+        var discovery = CreateDiscovery();
 
         discovery.IsKubeConfig(Path.Combine(Path.GetTempPath(), $"kubeui-missing-{Guid.NewGuid():N}")).ShouldBeFalse();
     }
+
+    public void Dispose()
+    {
+        _yamlSerializer.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    private KubeConfigDiscovery CreateDiscovery() =>
+        new(NullLogger<KubeConfigDiscovery>.Instance, _yamlSerializer);
 
     private static string Write(string directory, string name, string content)
     {

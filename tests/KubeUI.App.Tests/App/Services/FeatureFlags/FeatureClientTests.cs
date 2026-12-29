@@ -11,20 +11,18 @@ namespace KubeUI.App.Tests.App.Services;
 public sealed class FeatureClientTests
 {
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, true)]
-    [InlineData(true, true, true)]
-    public void settings_provider_resolves_preview_feature_values(bool hubble, bool disableJsonReflection, bool disableYamlReflection)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void settings_provider_resolves_preview_feature_values(bool hubble, bool disableJsonReflection)
     {
         var settings = new AppSettings
         {
             PreviewFeatures = new FeatureSettings
             {
                 Hubble = hubble,
-                DisableJsonSerializationReflection = disableJsonReflection,
-                DisableYamlSerializationReflection = disableYamlReflection
+                DisableJsonSerializationReflection = disableJsonReflection
             }
         };
         var settingsService = new Mock<ISettingsService>();
@@ -33,7 +31,6 @@ public sealed class FeatureClientTests
 
         client.GetBooleanValue(FeatureFlagKeys.Hubble, !hubble).ShouldBe(hubble);
         client.GetBooleanValue(FeatureFlagKeys.DisableJsonSerializationReflection, !disableJsonReflection).ShouldBe(disableJsonReflection);
-        client.GetBooleanValue(FeatureFlagKeys.DisableYamlSerializationReflection, !disableYamlReflection).ShouldBe(disableYamlReflection);
 
         var details = client.GetBooleanDetails(FeatureFlagKeys.Hubble, false);
         details.FlagKey.ShouldBe(FeatureFlagKeys.Hubble);
@@ -51,7 +48,6 @@ public sealed class FeatureClientTests
 
         client.GetBooleanValue(FeatureFlagKeys.Hubble, true).ShouldBeFalse();
         client.GetBooleanValue(FeatureFlagKeys.DisableJsonSerializationReflection, true).ShouldBeFalse();
-        client.GetBooleanValue(FeatureFlagKeys.DisableYamlSerializationReflection, true).ShouldBeFalse();
     }
 
     [Fact]

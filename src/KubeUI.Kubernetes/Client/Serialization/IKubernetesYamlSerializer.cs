@@ -25,4 +25,11 @@ public interface IKubernetesYamlSerializer
 
     /// <summary>Deserializes Kubernetes documents, resolving each API version and kind to its model type.</summary>
     List<object> LoadAllFromString(string yaml, Func<string, Type> resolveType, bool strict = false);
+
+    /// <summary>Deserializes Kubernetes documents using an API version and kind map.</summary>
+    List<object> LoadAllFromString(string yaml, IDictionary<string, Type> typeMap, bool strict = false)
+    {
+        ArgumentNullException.ThrowIfNull(typeMap);
+        return LoadAllFromString(yaml, key => typeMap[key], strict);
+    }
 }

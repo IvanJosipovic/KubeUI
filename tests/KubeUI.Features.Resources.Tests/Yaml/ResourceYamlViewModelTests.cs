@@ -135,10 +135,10 @@ public class ResourceYamlViewModelTests
             },
         };
 
-        using var serializationServices = new ServiceCollection().AddKubeUIKubernetesServices(jsonAllowReflection: false, yamlAllowReflection: true).BuildServiceProvider();
+        using var serializationServices = new ServiceCollection().AddKubeUIKubernetesServices(jsonAllowReflection: false).BuildServiceProvider();
         var clone = Utilities.CloneObject(pod, serializationServices.GetRequiredService<IKubernetesJsonSerializer>());
         clone.ShouldBeOfType<V1Pod>();
-        var yaml = KubernetesYaml.Serialize(clone);
+        var yaml = serializationServices.GetRequiredService<IKubernetesYamlSerializer>().Serialize(clone);
 
         yaml.ShouldContain("spec:");
         yaml.ShouldContain("containers:");
@@ -159,7 +159,7 @@ public class ResourceYamlViewModelTests
             }
             """)!;
 
-        using var serializationServices = new ServiceCollection().AddKubeUIKubernetesServices(jsonAllowReflection: false, yamlAllowReflection: true).BuildServiceProvider();
+        using var serializationServices = new ServiceCollection().AddKubeUIKubernetesServices(jsonAllowReflection: false).BuildServiceProvider();
         var clone = Utilities.CloneObject(resource, serializationServices.GetRequiredService<IKubernetesJsonSerializer>());
 
         clone.ShouldBeOfType<GenericKubernetesObject>();
@@ -3365,7 +3365,8 @@ public class ResourceYamlViewModelTests
         var service = Application.Current.GetRequiredTestService<IYamlValidationService>();
         var cluster = Application.Current.GetTestServices().GetRequiredService<ClusterWorkspaceCatalog>().Clusters.Single();
 
-        var crd = KubernetesYaml.Deserialize<V1CustomResourceDefinition>(KubernetesTestData.CustomResourceDefinitionYaml);
+        var crd = Application.Current.GetRequiredTestService<IKubernetesYamlSerializer>()
+            .Deserialize<V1CustomResourceDefinition>(KubernetesTestData.CustomResourceDefinitionYaml);
         var version = crd.Spec.Versions.First(version => version.Served && version.Storage).Name;
         var kind = new GroupApiVersionKind(crd.Spec.Group, version, crd.Spec.Names.Kind, crd.Spec.Names.Plural);
         try

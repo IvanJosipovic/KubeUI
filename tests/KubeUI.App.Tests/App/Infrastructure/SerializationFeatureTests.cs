@@ -8,7 +8,6 @@ using KubeUI.Features.Resources;
 using KubeUI.Kubernetes.Serialization;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
-using YamlDotNet.Serialization;
 
 namespace KubeUI.App.Tests.App.Infrastructure;
 
@@ -18,18 +17,8 @@ public sealed class SerializationFeatureTests
     public async Task generated_serialization_metadata_covers_all_registered_resource_types()
     {
         using var workspace = await Application.Current.CreateClusterAsync();
-        using var host = CreateHost(disableJsonReflection: true, disableYamlReflection: true);
+        using var host = CreateHost(disableJsonReflection: true);
         var serializer = host.Services.GetRequiredService<IKubernetesJsonSerializer>();
-        var yamlContext = new KubernetesYamlStaticContext();
-        var yamlRootTypes = GetYamlSerializableRootTypes();
-        var duplicateYamlRootTypes = yamlRootTypes
-            .GroupBy(type => type)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key.FullName ?? group.Key.Name)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-        duplicateYamlRootTypes.ShouldBeEmpty(string.Join(Environment.NewLine, duplicateYamlRootTypes));
-
         KubernetesClientConfiguration configuration = new();
         serializer.ConfigureClient(configuration);
         var resources = workspace.GetResourceConfigs();
@@ -37,7 +26,6 @@ public sealed class SerializationFeatureTests
         var nestedKubernetesTypes = new HashSet<Type>();
         nestedKubernetesTypes.Add(typeof(GenericKubernetesObject));
         nestedKubernetesTypes.Add(typeof(KubernetesObject));
-        AddNestedKubernetesModelTypes(typeof(k8s.KubeConfigModels.K8SConfiguration), nestedKubernetesTypes);
         AddNestedKubernetesModelTypes(typeof(V1PodTemplate), nestedKubernetesTypes);
         foreach (var registered in Application.Current.GetRequiredTestService<IEnumerable<IResourceConfig>>())
         {
@@ -51,9 +39,6 @@ public sealed class SerializationFeatureTests
         {
             workspace.Runtime.ModelCatalog.TryGetResourceType(resource.Kind, out var modelType)
                 .ShouldBeTrue($"No resource model registered for {resource.Kind}.");
-            yamlRootTypes.ShouldContain(modelType);
-            yamlContext.IsKnownType(modelType)
-                .ShouldBeTrue($"No generated YAML metadata for {modelType} (resource kind {resource.Kind}).");
             AddNestedKubernetesModelTypes(modelType, nestedKubernetesTypes);
 
             var watchEventType = typeof(Watcher<>).GetNestedType("WatchEvent")!.MakeGenericType(modelType);
@@ -87,29 +72,12 @@ public sealed class SerializationFeatureTests
         }
 
         var missingNestedTypes = nestedKubernetesTypes
-            .Where(type => !yamlContext.IsKnownType(type)
-                && KubernetesJsonStaticContext.Default.GetTypeInfo(type) is null)
+            .Where(type => KubernetesJsonStaticContext.Default.GetTypeInfo(type) is null
+                && SourceGenerationContext.Default.GetTypeInfo(type) is null)
             .Select(type => type.FullName ?? type.Name)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
         missingNestedTypes.ShouldBeEmpty(string.Join(Environment.NewLine, missingNestedTypes));
-
-        var missingYamlRootTypes = nestedKubernetesTypes
-            .Where(type => !yamlRootTypes.Contains(type)
-                && type != typeof(V1DeviceAttribute)
-                && type != typeof(V1beta1DeviceAttribute)
-                && type != typeof(V1beta2DeviceAttribute))
-            .Select(type => type.FullName ?? type.Name)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-        missingYamlRootTypes.ShouldBeEmpty(string.Join(Environment.NewLine, missingYamlRootTypes));
-
-        var unusedYamlRootTypes = yamlRootTypes
-            .Where(type => !nestedKubernetesTypes.Contains(type))
-            .Select(type => type.FullName ?? type.Name)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-        unusedYamlRootTypes.ShouldBeEmpty(string.Join(Environment.NewLine, unusedYamlRootTypes));
 
     }
 
@@ -131,15 +99,6 @@ public sealed class SerializationFeatureTests
     {
         return contextType.GetCustomAttributesData()
             .Where(attribute => attribute.AttributeType == typeof(JsonSerializableAttribute))
-            .Select(attribute => attribute.ConstructorArguments[0].Value)
-            .OfType<Type>()
-            .ToArray();
-    }
-
-    private static Type[] GetYamlSerializableRootTypes()
-    {
-        return typeof(KubernetesYamlStaticContext).GetCustomAttributesData()
-            .Where(attribute => attribute.AttributeType == typeof(YamlSerializableAttribute))
             .Select(attribute => attribute.ConstructorArguments[0].Value)
             .OfType<Type>()
             .ToArray();
@@ -186,14 +145,12 @@ public sealed class SerializationFeatureTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void startup_settings_control_serialization_capabilities(bool disableJsonReflection, bool disableYamlReflection)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void startup_settings_control_serialization_capabilities(bool disableJsonReflection)
     {
-        using var host = CreateHost(disableJsonReflection, disableYamlReflection);
-        AssertCapabilities(host, disableJsonReflection, disableYamlReflection);
+        using var host = CreateHost(disableJsonReflection);
+        AssertCapabilities(host, disableJsonReflection);
     }
 
     [Fact]
@@ -201,7 +158,7 @@ public sealed class SerializationFeatureTests
     {
         using var host = Program.CreateHostBuilder(
             [], includeOptionalServices: false, settingsOverride: new SettingsPersistenceData()).Build();
-        AssertCapabilities(host, disableJsonReflection: false, disableYamlReflection: false);
+        AssertCapabilities(host, disableJsonReflection: false);
     }
 
     [Fact]
@@ -213,7 +170,7 @@ public sealed class SerializationFeatureTests
         using var host = Program.CreateHostBuilder(
             [], includeOptionalServices: false, settingsOverride: settings).Build();
 
-        AssertCapabilities(host, disableJsonReflection: false, disableYamlReflection: false);
+        AssertCapabilities(host, disableJsonReflection: false);
     }
 
     [Fact]
@@ -223,19 +180,18 @@ public sealed class SerializationFeatureTests
         using var reflectionHost = Program.CreateHostBuilder(
             [], includeOptionalServices: false, settingsOverride: settings).Build();
         settings.Settings.PreviewFeatures.DisableJsonSerializationReflection = true;
-        settings.Settings.PreviewFeatures.DisableYamlSerializationReflection = true;
         using var generatedHost = Program.CreateHostBuilder(
             [], includeOptionalServices: false, settingsOverride: settings).Build();
-        AssertCapabilities(reflectionHost, disableJsonReflection: false, disableYamlReflection: false);
-        AssertCapabilities(generatedHost, disableJsonReflection: true, disableYamlReflection: true);
-        AssertCapabilities(reflectionHost, disableJsonReflection: false, disableYamlReflection: false);
+        AssertCapabilities(reflectionHost, disableJsonReflection: false);
+        AssertCapabilities(generatedHost, disableJsonReflection: true);
+        AssertCapabilities(reflectionHost, disableJsonReflection: false);
     }
 
     /// <summary>Verifies reflection YAML serialization uses the current instance's dynamic metadata.</summary>
     [Fact]
     public void yaml_reflection_serialization_uses_each_instances_extension_data_and_ignore_values()
     {
-        using var host = CreateHost(disableJsonReflection: false, disableYamlReflection: false);
+        using var host = CreateHost(disableJsonReflection: false);
         var serializer = host.Services.GetRequiredService<IKubernetesYamlSerializer>();
         using var firstValue = JsonDocument.Parse("\"first-value\"");
         using var secondValue = JsonDocument.Parse("\"second-value\"");
@@ -268,7 +224,7 @@ public sealed class SerializationFeatureTests
     [Fact]
     public void yaml_writer_serialization_matches_string_serialization()
     {
-        using var host = CreateHost(disableJsonReflection: false, disableYamlReflection: false);
+        using var host = CreateHost(disableJsonReflection: false);
         var serializer = host.Services.GetRequiredService<IKubernetesYamlSerializer>();
         var resource = new V1Pod
         {
@@ -284,16 +240,15 @@ public sealed class SerializationFeatureTests
         writer.ToString().ShouldBe(expected);
     }
 
-    private static IHost CreateHost(bool disableJsonReflection, bool disableYamlReflection)
+    private static IHost CreateHost(bool disableJsonReflection)
     {
         SettingsPersistenceData settings = new();
         settings.Settings.PreviewFeatures.DisableJsonSerializationReflection = disableJsonReflection;
-        settings.Settings.PreviewFeatures.DisableYamlSerializationReflection = disableYamlReflection;
         return Program.CreateHostBuilder([], includeOptionalServices: false, settingsOverride: settings).Build();
     }
 
     /// <summary>Checks JSON and YAML behavior for the configured reflection policies.</summary>
-    private static void AssertCapabilities(IHost host, bool disableJsonReflection, bool disableYamlReflection)
+    private static void AssertCapabilities(IHost host, bool disableJsonReflection)
     {
         var jsonSerializer = host.Services.GetRequiredService<IKubernetesJsonSerializer>();
         var yamlSerializer = host.Services.GetRequiredService<IKubernetesYamlSerializer>();
@@ -317,6 +272,8 @@ public sealed class SerializationFeatureTests
             Should.Throw<NotSupportedException>(() => jsonSerializer.Deserialize<ReflectionOnlyResource>(Json));
             Should.Throw<NotSupportedException>(() => KubernetesJson.Serialize(resource, clientConfiguration.JsonSerializerOptions));
             Should.Throw<NotSupportedException>(() => KubernetesJson.Deserialize<ReflectionOnlyResource>(Json, clientConfiguration.JsonSerializerOptions));
+            Should.Throw<NotSupportedException>(() => yamlSerializer.Serialize(resource));
+            Should.Throw<NotSupportedException>(() => yamlSerializer.Deserialize<ReflectionOnlyResource>(Yaml));
         }
         else
         {
@@ -325,18 +282,6 @@ public sealed class SerializationFeatureTests
             AssertResource(jsonSerializer.Deserialize<ReflectionOnlyResource>(Json));
             AssertResource(KubernetesJson.Deserialize<ReflectionOnlyResource>(
                 KubernetesJson.Serialize(resource, clientConfiguration.JsonSerializerOptions), clientConfiguration.JsonSerializerOptions));
-        }
-
-        if (disableYamlReflection)
-        {
-            // Static metadata has no properties for this unregistered model.
-            yamlSerializer.Serialize(resource).Trim().ShouldBe("{}");
-            var exception = Should.Throw<YamlDotNet.Core.YamlException>(() => yamlSerializer.Deserialize<ReflectionOnlyResource>(Yaml));
-            exception.InnerException.ShouldBeOfType<InvalidOperationException>()
-                .Message.ShouldContain("not registered in the YamlDotNet static context");
-        }
-        else
-        {
             var resourceYaml = yamlSerializer.Serialize(resource);
             GetRootYamlMappingKeys(resourceYaml).ShouldBe(["apiVersion", "kind", "metadata", "spec"]);
             AssertResource(yamlSerializer.Deserialize<ReflectionOnlyResource>(resourceYaml));

@@ -10,6 +10,7 @@ using k8s;
 using k8s.Models;
 using KubernetesClient.Informer.Client;
 using KubeUI.Kubernetes.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace KubeUI.Testing.Kubernetes.Transport;
 
@@ -321,7 +322,10 @@ public sealed class FakeKubernetesHttpApi : DelegatingHandler
 
     public void AddYaml(string yaml, IDictionary<string, Type> typeMap)
     {
-        using var serializer = new KubernetesYamlSerializer(allowReflection: false);
+        using var services = new ServiceCollection()
+            .AddKubeUIKubernetesServices(jsonAllowReflection: false)
+            .BuildServiceProvider();
+        var serializer = services.GetRequiredService<IKubernetesYamlSerializer>();
         foreach (var resource in serializer.LoadAllFromString(yaml, key => typeMap[key]))
         {
             var add = GetType()

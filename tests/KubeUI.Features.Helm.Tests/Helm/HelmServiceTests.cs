@@ -1,18 +1,12 @@
 using System.Text.Json;
 using Helm.NET;
 using KubeUI.Features.Helm.Helm;
-using KubeUI.Kubernetes.Serialization;
-using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace KubeUI.Features.Helm.Tests.Helm;
 
-public sealed class HelmServiceTests : IDisposable
+public sealed class HelmServiceTests
 {
-    private readonly ServiceProvider _services = new ServiceCollection().AddKubeUIKubernetesServices(jsonAllowReflection: false, yamlAllowReflection: true).BuildServiceProvider();
-
-    public void Dispose() => _services.Dispose();
-
     [Fact]
     public async Task ListChartsAsync_reads_native_cached_catalog_without_network()
     {
@@ -118,7 +112,7 @@ public sealed class HelmServiceTests : IDisposable
         client.ListChartsCalls.ShouldBe([null]);
         (await service.GetManifestAsync(connection, "cilium", 2, token)).ShouldBe(client.TemplateResult);
         client.GetManifestCalls.ShouldBe([("cilium", "apps", 2)]);
-        Dictionary<string, object?> values = new() { ["enabled"] = true };
+        var values = ParseValues("""{"enabled":true}""");
         (await service.TemplateVersionAsync(connection, "cilium", "cilium/cilium", "1.20.3", values, token))
             .ShouldBe(client.TemplateResult);
         client.TemplateVersion.ShouldBe("1.20.3");
@@ -233,7 +227,7 @@ public sealed class HelmServiceTests : IDisposable
     private static HelmConnection CreateConnection() => new("/home/user/.kube/config", "kind-test", "apps");
 
     private HelmService CreateService(FakeHelmClientFactory factory)
-        => new(factory, _services.GetRequiredService<IKubernetesJsonSerializer>());
+        => new(factory);
 
     [Fact]
     public async Task ListRepositoriesAsync_returns_repositories_from_client()
@@ -333,7 +327,7 @@ public sealed class HelmServiceTests : IDisposable
         };
         using var factory = new FakeHelmClientFactory(client);
         using var sut = CreateService(factory);
-        Dictionary<string, object?> values = new() { ["replicas"] = 3 };
+        var values = ParseValues("""{"replicas":3}""");
 
         var release = await sut.InstallAsync(
             CreateConnection(),
@@ -492,7 +486,7 @@ public sealed class HelmServiceTests : IDisposable
         var client = new FakeHelmClient { TemplateResult = "kind: Deployment" };
         using var factory = new FakeHelmClientFactory(client);
         using var sut = CreateService(factory);
-        Dictionary<string, object?> values = new() { ["image"] = "nginx:1.27" };
+        var values = ParseValues("""{"image":"nginx:1.27"}""");
 
         var manifest = await sut.TemplateAsync(CreateConnection(), "web", "bitnami/nginx", values, TestContext.Current.CancellationToken);
 
@@ -500,6 +494,12 @@ public sealed class HelmServiceTests : IDisposable
         client.TemplateCalls.Count.ShouldBe(1);
         client.TemplateCalls[0].NamespaceName.ShouldBe("apps");
         client.TemplateCalls[0].Values!.Value.GetProperty("image").GetString().ShouldBe("nginx:1.27");
+    }
+
+    private static JsonElement ParseValues(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
     }
 
     [Fact]

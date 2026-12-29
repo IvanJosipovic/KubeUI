@@ -26,8 +26,7 @@ public sealed class SettingsViewScreenshotTests
             PreviewFeatures = new FeatureSettings
             {
                 Hubble = false,
-                DisableJsonSerializationReflection = false,
-                DisableYamlSerializationReflection = true
+                DisableJsonSerializationReflection = false
             }
         };
         var settingsService = new Mock<ISettingsService>();

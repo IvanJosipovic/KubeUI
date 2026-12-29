@@ -109,7 +109,7 @@ public class ClusterManagerTests
         });
 
         var existingConfig = CreateKubeConfig("existing-context", "existing-cluster", "existing-user", "https://existing.example.com");
-        File.WriteAllText(kubeConfigPath, Serialization.KubernetesYaml.Serialize(existingConfig));
+        File.WriteAllText(kubeConfigPath, SerializeYaml(existingConfig));
 
         using var manager = new ClusterManager(
             NullLogger<ClusterManager>.Instance,
@@ -125,7 +125,7 @@ public class ClusterManagerTests
         manager.GetCluster("existing-context").ShouldNotBeNull();
 
         var importedConfig = CreateKubeConfig("imported-context", "imported-cluster", "imported-user", "https://imported.example.com");
-        var importedYaml = Serialization.KubernetesYaml.Serialize(importedConfig);
+        var importedYaml = SerializeYaml(importedConfig);
         importedYaml.ShouldContain("imported-context");
         importedYaml.ShouldContain("imported-cluster");
 
@@ -162,7 +162,7 @@ public class ClusterManagerTests
             "https://test-aks.example.com");
 
         config.FileName = kubeConfigPath;
-        File.WriteAllText(kubeConfigPath, Serialization.KubernetesYaml.Serialize(config));
+        File.WriteAllText(kubeConfigPath, SerializeYaml(config));
 
         using var manager = new ClusterManager(
             NullLogger<ClusterManager>.Instance,
@@ -427,8 +427,14 @@ public class ClusterManagerTests
     {
         var path = Path.Combine(directory, fileName);
         var config = CreateKubeConfig(contextName, contextName + "-cluster", contextName + "-user", "https://" + contextName + ".example.com");
-        File.WriteAllText(path, Serialization.KubernetesYaml.Serialize(config));
+        File.WriteAllText(path, SerializeYaml(config));
         return path;
+    }
+
+    private static string SerializeYaml(object value)
+    {
+        using var serializer = new KubernetesTestYamlSerializer(jsonAllowReflection: false);
+        return serializer.Serialize(value);
     }
 
     private sealed class ManagerScope : IAsyncDisposable

@@ -16,8 +16,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Polly;
-using YamlDotNet.Core;
-using YamlDotNet.Core.Events;
 
 namespace KubeUI.Kubernetes;
 
@@ -1031,18 +1029,10 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     private List<GenericKubernetesObject> LoadGenericResources(Stream stream)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
-        var parser = new Parser(reader);
-        parser.Consume<StreamStart>();
-        var resources = new List<GenericKubernetesObject>();
-
-        while (parser.Accept<DocumentStart>(out _))
-        {
-            resources.Add((GenericKubernetesObject)_yamlSerializer.Deserialize(
-                parser,
-                typeof(GenericKubernetesObject))!);
-        }
-
-        return resources;
+        return _yamlSerializer
+            .LoadAllFromString(reader.ReadToEnd(), _ => typeof(GenericKubernetesObject))
+            .Cast<GenericKubernetesObject>()
+            .ToList();
     }
 
     public async Task ImportFolder(string path)

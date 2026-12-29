@@ -60,6 +60,7 @@ internal static class YamlDotNetDiagnosticFactory
         if (message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)
             && TryGetDuplicateKeyLocation(yaml, yamlException.Start.Line, out var duplicateLocation))
         {
+            message = message.Replace("'", string.Empty, StringComparison.Ordinal);
             return [CreateDiagnostic(duplicateLocation, message)];
         }
 

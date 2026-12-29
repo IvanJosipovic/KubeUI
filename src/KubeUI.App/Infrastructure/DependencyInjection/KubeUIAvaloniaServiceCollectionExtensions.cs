@@ -39,8 +39,7 @@ public static class KubeUIAvaloniaServiceCollectionExtensions
     {
         services.AddKubeUIAvaloniaServices();
         services.AddKubeUIKubernetesServices(
-            jsonAllowReflection: !features.DisableJsonSerializationReflection,
-            yamlAllowReflection: !features.DisableYamlSerializationReflection);
+            jsonAllowReflection: !features.DisableJsonSerializationReflection);
         services.AddKubeUICiliumFeature();
         services.Replace(ServiceDescriptor.Singleton<IThreadDispatcher>(AvaloniaScheduler.Instance));
         services.AddKubeUIDialogServices();

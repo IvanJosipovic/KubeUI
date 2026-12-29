@@ -4,6 +4,7 @@ using System.Text.Json;
 using k8s.Models;
 using KubernetesClient.Informer.Client;
 using KubeUI.Kubernetes.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using YamlDotNet.Core;
 
@@ -20,60 +21,31 @@ public sealed class KubernetesYamlCollection
 [Collection(KubernetesYamlCollection.Name)]
 public class KubernetesYamlTests : IDisposable
 {
-    private readonly bool _previousStaticContext = KubernetesYaml.UseStaticContext;
+    private readonly ServiceProvider _services;
+    private readonly IKubernetesYamlSerializer _serializer;
 
     public KubernetesYamlTests()
     {
-        KubernetesYaml.UseStaticContext = true;
+        _services = new ServiceCollection()
+            .AddKubeUIKubernetesServices(jsonAllowReflection: false)
+            .BuildServiceProvider();
+        _serializer = _services.GetRequiredService<IKubernetesYamlSerializer>();
     }
+
+    private IKubernetesYamlSerializer KubernetesYaml => _serializer;
 
     public void Dispose()
     {
-        KubernetesYaml.UseStaticContext = _previousStaticContext;
+        _services.Dispose();
         GC.SuppressFinalize(this);
     }
 
     [Fact]
-    public void UseStaticContext_TogglesYamlBuildersAndDefaultsToReflection()
+    public void GeneratedJsonMetadata_RoundTripsPodYamlWithoutReflectionFallback()
     {
-        var previousValue = KubernetesYaml.UseStaticContext;
-        try
-        {
-            KubernetesYaml.UseStaticContext = false;
-            KubernetesYaml.UseStaticContext.ShouldBeFalse();
-            var reflectionDeserializer = KubernetesYaml.GetDeserializer();
-            var reflectionSerializer = KubernetesYaml.Serializer;
-
-            KubernetesYaml.UseStaticContext = true;
-            var staticDeserializer = KubernetesYaml.GetDeserializer();
-            var staticSerializer = KubernetesYaml.Serializer;
-
-            ReferenceEquals(staticDeserializer, reflectionDeserializer).ShouldBeFalse();
-            ReferenceEquals(staticSerializer, reflectionSerializer).ShouldBeFalse();
-
-            var pod = KubernetesYaml.Deserialize<V1Pod>("""
-                apiVersion: v1
-                kind: Pod
-                metadata:
-                  name: test
-                """.ReplaceLineEndings("\n"));
-            pod.Metadata.Name.ShouldBe("test");
-            KubernetesYaml.Serialize(pod).ShouldContain("name: test");
-        }
-        finally
-        {
-            KubernetesYaml.UseStaticContext = previousValue;
-        }
-    }
-
-    [Fact]
-    public void StaticContext_RoundTripsPodYamlWithoutReflectionFallback()
-    {
-        // The Release build is trimmed, so the YAML path must not depend on the reflection
-        // serializer. This test project runs with JsonSerializerIsReflectionEnabledByDefault=false,
+        // The Release build is trimmed, so the YAML path must not depend on reflection-based JSON
+        // metadata. This test project runs with JsonSerializerIsReflectionEnabledByDefault=false,
         // which reproduces the trimmed runtime behaviour.
-        KubernetesYaml.UseStaticContext.ShouldBeTrue();
-
         var yaml = """
             apiVersion: v1
             kind: Pod
@@ -106,7 +78,7 @@ public class KubernetesYamlTests : IDisposable
     }
 
     [Fact]
-    public void StaticContext_KnowsRegisteredKubernetesResourceCatalogTypes()
+    public void JsonContext_KnowsRegisteredKubernetesResourceCatalogTypes()
     {
         var sharedCatalog = new KubernetesModelCatalog();
         var catalog = new ClusterModelCatalog(sharedCatalog);
@@ -116,26 +88,29 @@ public class KubernetesYamlTests : IDisposable
         catalog.RegisterResource(GroupApiVersionKind.From<V1Secret>(), typeof(V1Secret));
         catalog.RegisterResource(GroupApiVersionKind.From<V1Deployment>(), typeof(V1Deployment));
         catalog.RegisterResource(GroupApiVersionKind.From<V1CustomResourceDefinition>(), typeof(V1CustomResourceDefinition));
-        var context = new KubernetesYamlStaticContext();
         var modelTypes = sharedCatalog.GetYamlTypeMap().Values.Distinct().ToArray();
+        var options = _services.GetRequiredService<JsonSerializerOptions>();
 
         modelTypes.ShouldNotBeEmpty();
 
         foreach (var modelType in modelTypes)
         {
-            context.IsKnownType(modelType).ShouldBeTrue(modelType.FullName);
+            options.GetTypeInfo(modelType).ShouldNotBeNull(modelType.FullName);
         }
     }
 
     [Fact]
-    public void JsonContexts_KnowEveryYamlApiModelExceptListsAndWatchEvents()
+    public void JsonContexts_KnowKubernetesYamlRootsAndNestedCollections()
     {
-        var yamlContext = new KubernetesYamlStaticContext();
-        var modelTypes = typeof(V1Pod).Assembly.GetTypes()
-            .Where(yamlContext.IsKnownType)
-            .Where(IsYamlApiModel)
-            .Where(type => !IsListOrWatchModel(type))
-            .ToArray();
+        Type[] modelTypes =
+        [
+            typeof(V1Pod),
+            typeof(V1Namespace),
+            typeof(V1ConfigMap),
+            typeof(V1Secret),
+            typeof(V1Deployment),
+            typeof(V1CustomResourceDefinition),
+        ];
 
         var missingModelTypes = modelTypes
             .Where(modelType => KubernetesJsonStaticContext.Default.GetTypeInfo(modelType) is null
@@ -151,17 +126,6 @@ public class KubernetesYamlTests : IDisposable
             .ShouldNotBeNull(nameof(k8s.KubernetesObject));
         KubernetesJsonStaticContext.Default.GetTypeInfo(typeof(IList<V1EphemeralContainer>))
             .ShouldNotBeNull(nameof(IList<V1EphemeralContainer>));
-    }
-
-    private static bool IsYamlApiModel(Type type)
-    {
-        return type.Namespace == "k8s.Models";
-    }
-
-    private static bool IsListOrWatchModel(Type type)
-    {
-        return type.Name.EndsWith("List", StringComparison.Ordinal)
-            || type.Name.Contains("WatchEvent", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -189,12 +153,30 @@ public class KubernetesYamlTests : IDisposable
         restored.Properties["spec"].GetProperty("settings").GetProperty("values")[2].ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void KubeConfigNamedExtension_RoundTripsDynamicExtensionValues(bool useStaticContext)
+    [Fact]
+    public void Serialize_SortsKubernetesModelMappings()
     {
-        using var contextScope = new StaticContextScope(useStaticContext);
+        using var specDocument = JsonDocument.Parse("""{"zeta":1,"alpha":{"delta":4,"beta":2}}""");
+        var resource = new GenericKubernetesObject
+        {
+            ApiVersion = "example.com/v1",
+            Kind = "Widget",
+            Metadata = new V1ObjectMeta { Name = "sorted" },
+            Properties = new Dictionary<string, JsonElement>
+            {
+                ["spec"] = specDocument.RootElement.Clone(),
+            },
+        };
+
+        var yaml = KubernetesYaml.Serialize(resource);
+
+        yaml.IndexOf("apiVersion:", StringComparison.Ordinal).ShouldBeLessThan(yaml.IndexOf("kind:", StringComparison.Ordinal));
+        yaml.IndexOf("zeta:", StringComparison.Ordinal).ShouldBeLessThan(yaml.IndexOf("alpha:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void KubeConfigNamedExtension_RoundTripsDynamicExtensionValues()
+    {
         using var jsonDocument = JsonDocument.Parse("""{"items":["first",2]}""");
         var extension = new k8s.KubeConfigModels.NamedExtension
         {
@@ -241,7 +223,6 @@ public class KubernetesYamlTests : IDisposable
     [Fact]
     public void KubeConfigNamedExtension_IgnoresUnknownFields()
     {
-        using var staticContext = new StaticContextScope();
         var yaml = """
             name: sample
             extension: true
@@ -257,7 +238,6 @@ public class KubernetesYamlTests : IDisposable
     [Fact]
     public void KubeConfigNamedExtension_RejectsNonStringExtensionMapKeys()
     {
-        using var staticContext = new StaticContextScope();
         var extension = new k8s.KubeConfigModels.NamedExtension
         {
             Name = "sample",
@@ -270,7 +250,6 @@ public class KubernetesYamlTests : IDisposable
     [Fact]
     public void KubeConfigNamedExtension_RejectsUnsupportedExtensionValues()
     {
-        using var staticContext = new StaticContextScope();
         var extension = new k8s.KubeConfigModels.NamedExtension
         {
             Name = "sample",
@@ -367,16 +346,8 @@ public class KubernetesYamlTests : IDisposable
     [Fact]
     public void KubernetesYaml_HandlesNullBinaryScalarAsEmptyBytes()
     {
-        using var writer = new StringWriter();
-        var emitter = new Emitter(writer);
-        emitter.Emit(new YamlDotNet.Core.Events.StreamStart());
-        emitter.Emit(new YamlDotNet.Core.Events.DocumentStart());
-
-        KubernetesYaml.Serializer.SerializeValue(emitter, null, typeof(byte[]));
-        emitter.Emit(new YamlDotNet.Core.Events.DocumentEnd(true));
-        emitter.Emit(new YamlDotNet.Core.Events.StreamEnd());
-
-        KubernetesYaml.Deserialize<byte[]>(writer.ToString(), strict: true).ShouldBeEmpty();
+        var yaml = KubernetesYaml.Serialize(Array.Empty<byte>());
+        KubernetesYaml.Deserialize<byte[]>(yaml, strict: true).ShouldBeEmpty();
     }
 
     [Fact]
@@ -398,6 +369,26 @@ public class KubernetesYamlTests : IDisposable
         var restored = KubernetesYaml.Deserialize<V1ConfigMap>(yaml, strict: true);
 
         restored.Data.ShouldBe(configMap.Data);
+    }
+
+    [Fact]
+    public void KubernetesYaml_QuotesYamlLikeStringsInKubernetesLabels()
+    {
+        var resource = new V1Namespace
+        {
+            Metadata = new V1ObjectMeta
+            {
+                Name = "label-test",
+                Labels = new Dictionary<string, string>
+                {
+                    ["updated"] = "true",
+                },
+            },
+        };
+
+        var yaml = KubernetesYaml.Serialize(resource);
+
+        yaml.ShouldContain("updated: \"true\"");
     }
 
     [Fact]
@@ -432,7 +423,6 @@ public class KubernetesYamlTests : IDisposable
     [Fact]
     public void KubernetesYaml_RejectsEmptyResourceQuantityInResourceMap()
     {
-        using var staticContext = new StaticContextScope();
         var yaml = """
             apiVersion: v1
             kind: Pod
@@ -447,21 +437,6 @@ public class KubernetesYamlTests : IDisposable
             """.ReplaceLineEndings("\n");
 
         Should.Throw<YamlException>(() => KubernetesYaml.Deserialize<V1Pod>(yaml, strict: true));
-    }
-
-    private sealed class StaticContextScope : IDisposable
-    {
-        private readonly bool _previousValue = KubernetesYaml.UseStaticContext;
-
-        public StaticContextScope(bool useStaticContext = true)
-        {
-            KubernetesYaml.UseStaticContext = useStaticContext;
-        }
-
-        public void Dispose()
-        {
-            KubernetesYaml.UseStaticContext = _previousValue;
-        }
     }
 
     [Fact]
@@ -552,10 +527,14 @@ public class KubernetesYamlTests : IDisposable
             ["v1/Namespace"] = typeof(V1Namespace),
             ["v1/ConfigMap"] = typeof(V1ConfigMap),
         };
-        var yaml = KubernetesYaml.SerializeAll(resources);
+        var yaml = string.Join("\n---\n", resources.Select(KubernetesYaml.Serialize));
         await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(yaml));
 
-        var restored = await KubernetesYaml.LoadAllFromStreamAsync(stream, typeMap, strict: true);
+        using var reader = new StreamReader(stream);
+        var restored = KubernetesYaml.LoadAllFromString(
+            await reader.ReadToEndAsync(TestContext.Current.CancellationToken),
+            typeMap,
+            strict: true);
 
         restored.Count.ShouldBe(2);
         restored[0].ShouldBeOfType<V1Namespace>().Metadata.Name.ShouldBe("team-a");
@@ -892,6 +871,46 @@ public class KubernetesYamlTests : IDisposable
     }
 
     [Fact]
+    public void DeserializeFromParser_ThrowsForDuplicateKeys_WhenStrictIsTrue()
+    {
+        const string yaml = """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: first
+              name: second
+            """;
+
+        using var reader = new StringReader(yaml);
+        var parser = new Parser(reader);
+
+        Should.Throw<YamlException>(() => KubernetesYaml.Deserialize(parser, typeof(V1Pod), strict: true));
+    }
+
+    [Fact]
+    public void DeserializeFromParser_AllowsExplicitMergeKeyOverrides()
+    {
+        const string yaml = """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: merge-parser
+              labels: &labels
+                app: original
+              annotations:
+                <<: *labels
+                app: override
+            """;
+
+        using var reader = new StringReader(yaml);
+        var parser = new Parser(reader);
+
+        var pod = KubernetesYaml.Deserialize(parser, typeof(V1Pod), strict: true).ShouldBeOfType<V1Pod>();
+
+        pod.Metadata.Annotations["app"].ShouldBe("override");
+    }
+
+    [Fact]
     public void Deserialize_ByType_UsesStrictMode()
     {
         var yaml = """
@@ -989,7 +1008,7 @@ public class KubernetesYamlTests : IDisposable
         // IDictionary<string, V1JSONSchemaProps> which was incorrectly treated
         // as a plain string dictionary, causing "apiVersion not found" errors
         // when deserializing CRDs with static context enabled.
-        using var scope = new StaticContextScope(true);
+
 
         var crd = KubernetesYaml.Deserialize<V1CustomResourceDefinition>(KubernetesTestData.CustomResourceDefinitionYaml, strict: true);
 

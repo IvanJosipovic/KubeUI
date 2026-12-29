@@ -26,7 +26,7 @@ public sealed class SettingsPersistenceLoaderTests
     [Fact]
     public void load_reads_preview_feature_flags_from_file()
     {
-        // A legacy "Helm" value is intentionally present: removed flags must load without error.
+        // Legacy "Helm" and YAML reflection values are intentionally present: removed flags must load without error.
         var path = CreateSettingsFile(
             "{\"Settings\":{\"PreviewFeatures\":{\"Helm\":true,\"Hubble\":false,\"DisableJsonSerializationReflection\":true,\"DisableYamlSerializationReflection\":false}}}");
 
@@ -36,7 +36,6 @@ public sealed class SettingsPersistenceLoaderTests
 
             result.Settings.PreviewFeatures.Hubble.ShouldBeFalse();
             result.Settings.PreviewFeatures.DisableJsonSerializationReflection.ShouldBeTrue();
-            result.Settings.PreviewFeatures.DisableYamlSerializationReflection.ShouldBeFalse();
         }
         finally
         {
@@ -90,7 +89,6 @@ public sealed class SettingsPersistenceLoaderTests
 
             result.Settings.PreviewFeatures.Hubble.ShouldBeFalse();
             result.Settings.PreviewFeatures.DisableJsonSerializationReflection.ShouldBeFalse();
-            result.Settings.PreviewFeatures.DisableYamlSerializationReflection.ShouldBeFalse();
         }
         finally
         {
@@ -109,7 +107,6 @@ public sealed class SettingsPersistenceLoaderTests
         result.Settings.LoggingEnabled.ShouldBeFalse();
         result.Settings.PreviewFeatures.Hubble.ShouldBeFalse();
         result.Settings.PreviewFeatures.DisableJsonSerializationReflection.ShouldBeFalse();
-        result.Settings.PreviewFeatures.DisableYamlSerializationReflection.ShouldBeFalse();
     }
 
     [Fact]

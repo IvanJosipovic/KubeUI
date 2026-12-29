@@ -5,6 +5,7 @@ using CliWrap.Exceptions;
 using k8s;
 using k8s.KubeConfigModels;
 using KubeUI.Kubernetes.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace KubeUI.Testing.Kubernetes.Scenarios;
 
@@ -113,7 +114,10 @@ public static class Kind
 
     public static async Task<K8SConfiguration> GetK8SConfiguration(string name, CancellationToken cancellationToken = default)
     {
-        using var serializer = new KubernetesYamlSerializer(allowReflection: false);
+        using var services = new ServiceCollection()
+            .AddKubeUIKubernetesServices(jsonAllowReflection: false)
+            .BuildServiceProvider();
+        var serializer = services.GetRequiredService<IKubernetesYamlSerializer>();
         var kubeConfig = serializer.Deserialize<K8SConfiguration>(await GetKubeConfig(name, cancellationToken).ConfigureAwait(false));
         if (kubeConfig is null)
         {
