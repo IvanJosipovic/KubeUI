@@ -1281,28 +1281,13 @@ public sealed class MetricsControlTests
                 var now = DateTime.UtcNow;
                 return Task.FromResult(JsonResponse(
                     request,
-                    JsonSerializer.Serialize(new
-                    {
-                        apiVersion = "metrics.k8s.io/v1beta1",
-                        kind = "NodeMetricsList",
-                        items = new[]
-                        {
-                            new
-                            {
-                                metadata = new { name = "metrics-node" },
-                                timestamp = now.AddMinutes(-1),
-                                window = "30s",
-                                usage = new Dictionary<string, string> { ["cpu"] = "200m", ["memory"] = "256Mi" },
-                            },
-                            new
-                            {
-                                metadata = new { name = "metrics-node" },
-                                timestamp = now,
-                                window = "30s",
-                                usage = new Dictionary<string, string> { ["cpu"] = "400m", ["memory"] = "512Mi" },
-                            },
-                        },
-                    })));
+                    "{\"apiVersion\":\"metrics.k8s.io/v1beta1\",\"kind\":\"NodeMetricsList\",\"items\":["
+                    + "{\"metadata\":{\"name\":\"metrics-node\"},\"timestamp\":\""
+                    + now.AddMinutes(-1).ToString("O", CultureInfo.InvariantCulture)
+                    + "\",\"window\":\"30s\",\"usage\":{\"cpu\":\"200m\",\"memory\":\"256Mi\"}},"
+                    + "{\"metadata\":{\"name\":\"metrics-node\"},\"timestamp\":\""
+                    + now.ToString("O", CultureInfo.InvariantCulture)
+                    + "\",\"window\":\"30s\",\"usage\":{\"cpu\":\"400m\",\"memory\":\"512Mi\"}}]}"));
             }
 
             if (path == "/apis/metrics.k8s.io/v1beta1/pods")
@@ -1310,39 +1295,22 @@ public sealed class MetricsControlTests
                 var now = DateTime.UtcNow;
                 return Task.FromResult(JsonResponse(
                     request,
-                    JsonSerializer.Serialize(new
-                    {
-                        apiVersion = "metrics.k8s.io/v1beta1",
-                        kind = "PodMetricsList",
-                        items = new[]
-                        {
-                            CreatePodMetricsItem("metrics-pod", now.AddMinutes(-1), "100m", "128Mi"),
-                            CreatePodMetricsItem("metrics-pod", now, "250m", "256Mi"),
-                            CreatePodMetricsItem("metrics-pod-2", now.AddMinutes(-1), "50m", "64Mi"),
-                            CreatePodMetricsItem("metrics-pod-2", now, "150m", "192Mi"),
-                            CreatePodMetricsItem("metrics-pod-other", now.AddMinutes(-1), "500m", "512Mi"),
-                            CreatePodMetricsItem("metrics-pod-other", now, "500m", "512Mi"),
-                        },
-                    })));
+                    "{\"apiVersion\":\"metrics.k8s.io/v1beta1\",\"kind\":\"PodMetricsList\",\"items\":["
+                    + CreatePodMetricsItem("metrics-pod", now.AddMinutes(-1), "100m", "128Mi") + ","
+                    + CreatePodMetricsItem("metrics-pod", now, "250m", "256Mi") + ","
+                    + CreatePodMetricsItem("metrics-pod-2", now.AddMinutes(-1), "50m", "64Mi") + ","
+                    + CreatePodMetricsItem("metrics-pod-2", now, "150m", "192Mi") + ","
+                    + CreatePodMetricsItem("metrics-pod-other", now.AddMinutes(-1), "500m", "512Mi") + ","
+                    + CreatePodMetricsItem("metrics-pod-other", now, "500m", "512Mi")
+                    + "]}"));
             }
 
-            static object CreatePodMetricsItem(string name, DateTime timestamp, string cpu, string memory)
-            {
-                return new
-                {
-                    metadata = new { name, @namespace = "default" },
-                    timestamp,
-                    window = "30s",
-                    containers = new[]
-                    {
-                        new
-                        {
-                            name = "app",
-                            usage = new Dictionary<string, string> { ["cpu"] = cpu, ["memory"] = memory },
-                        },
-                    },
-                };
-            }
+            static string CreatePodMetricsItem(string name, DateTime timestamp, string cpu, string memory) =>
+                "{\"metadata\":{\"name\":\"" + name
+                + "\",\"namespace\":\"default\"},\"timestamp\":\""
+                + timestamp.ToString("O", CultureInfo.InvariantCulture)
+                + "\",\"window\":\"30s\",\"containers\":[{\"name\":\"app\",\"usage\":{\"cpu\":\""
+                + cpu + "\",\"memory\":\"" + memory + "\"}}]}";
 
             return base.SendAsync(request, cancellationToken);
         }

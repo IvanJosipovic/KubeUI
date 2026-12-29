@@ -68,7 +68,7 @@ public sealed class AcpAdapterTests
                 RawInput = JsonElement.Parse("""{"server":"kubeui","tool":"kubeui_get"}"""),
                 Meta = new Dictionary<string, JsonElement>
                 {
-                    ["is_mcp_tool_call"] = JsonSerializer.SerializeToElement(true)
+                    ["is_mcp_tool_call"] = JsonElement.Parse("true")
                 }
             });
 
@@ -120,7 +120,7 @@ public sealed class AcpAdapterTests
                 RawInput = JsonElement.Parse("""{"server":"kubeui","tool":"kubeui_get"}"""),
                 Meta = new Dictionary<string, JsonElement>
                 {
-                    ["is_mcp_tool_call"] = JsonSerializer.SerializeToElement(true)
+                    ["is_mcp_tool_call"] = JsonElement.Parse("true")
                 }
             });
 
@@ -141,7 +141,7 @@ public sealed class AcpAdapterTests
                 RawInput = JsonElement.Parse("""{"server":"other","tool":"kubeui_get"}"""),
                 Meta = new Dictionary<string, JsonElement>
                 {
-                    ["is_mcp_tool_call"] = JsonSerializer.SerializeToElement(true)
+                    ["is_mcp_tool_call"] = JsonElement.Parse("true")
                 }
             });
 
@@ -162,7 +162,7 @@ public sealed class AcpAdapterTests
                 RawInput = JsonElement.Parse("""{"server":"kubeui"}"""),
                 Meta = new Dictionary<string, JsonElement>
                 {
-                    ["is_mcp_tool_call"] = JsonSerializer.SerializeToElement(true)
+                    ["is_mcp_tool_call"] = JsonElement.Parse("true")
                 }
             });
 
@@ -183,7 +183,7 @@ public sealed class AcpAdapterTests
                 RawInput = JsonElement.Parse("""{"server":"kubeui","tool":"kubeui_get"}"""),
                 Meta = new Dictionary<string, JsonElement>
                 {
-                    ["is_mcp_tool_call"] = JsonSerializer.SerializeToElement("true")
+                    ["is_mcp_tool_call"] = JsonElement.Parse("\"true\"")
                 }
             });
 
@@ -254,7 +254,7 @@ public sealed class AcpAdapterTests
                 RawInput = JsonElement.Parse("""{"server":"kubeui","tool":"kubeui_get"}"""),
                 Meta = new Dictionary<string, JsonElement>
                 {
-                    ["is_mcp_tool_call"] = JsonSerializer.SerializeToElement(true)
+                    ["is_mcp_tool_call"] = JsonElement.Parse("true")
                 }
             });
 

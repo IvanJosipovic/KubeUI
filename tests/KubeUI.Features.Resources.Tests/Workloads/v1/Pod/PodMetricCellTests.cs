@@ -1307,67 +1307,69 @@ public sealed class PodMetricCellTests
 
     private static V1Pod CreatePod(string name = "metrics-pod", string cpuLimit = "500m")
     {
-        return KubernetesJson.Deserialize<V1Pod>(JsonSerializer.Serialize(new
+        return new V1Pod
         {
-            metadata = new { name, @namespace = "default" },
-            spec = new
+            Metadata = new V1ObjectMeta { Name = name, NamespaceProperty = "default" },
+            Spec = new V1PodSpec
             {
-                containers = new[]
-                {
-                    new
+                Containers =
+                [
+                    new V1Container
                     {
-                        name = "app",
-                        resources = new
+                        Name = "app",
+                        Resources = new V1ResourceRequirements
                         {
-                            limits = new Dictionary<string, string> { ["cpu"] = cpuLimit, ["memory"] = "512Mi" },
+                            Limits = new Dictionary<string, ResourceQuantity>
+                            {
+                                ["cpu"] = new ResourceQuantity(cpuLimit),
+                                ["memory"] = new ResourceQuantity("512Mi"),
+                            },
                         },
                     },
-                },
+                ],
             },
-        }));
+        };
     }
 
     private static V1Node CreateNode(string name = "metrics-node", string address = "10.0.0.1")
     {
-        return KubernetesJson.Deserialize<V1Node>(JsonSerializer.Serialize(new
+        return new V1Node
         {
-            metadata = new { name },
-            status = new
+            Metadata = new V1ObjectMeta { Name = name },
+            Status = new V1NodeStatus
             {
-                addresses = new[] { new { type = "InternalIP", address } },
-                capacity = new Dictionary<string, string> { ["cpu"] = "4", ["memory"] = "8Gi" },
-                allocatable = new Dictionary<string, string> { ["cpu"] = "2", ["memory"] = "4Gi" },
+                Addresses = [new V1NodeAddress { Type = "InternalIP", Address = address }],
+                Capacity = new Dictionary<string, ResourceQuantity>
+                {
+                    ["cpu"] = new ResourceQuantity("4"),
+                    ["memory"] = new ResourceQuantity("8Gi"),
+                },
+                Allocatable = new Dictionary<string, ResourceQuantity>
+                {
+                    ["cpu"] = new ResourceQuantity("2"),
+                    ["memory"] = new ResourceQuantity("4Gi"),
+                },
             },
-        }));
+        };
     }
 
     private static NodeMetrics CreateNodeMetricSample(V1Node node, DateTime timestamp, string cpu, string memory)
     {
-        return KubernetesJson.Deserialize<NodeMetrics>(JsonSerializer.Serialize(new
-        {
-            metadata = new { name = node.Name() },
-            timestamp,
-            window = "30s",
-            usage = new Dictionary<string, string> { ["cpu"] = cpu, ["memory"] = memory },
-        }));
+        return KubernetesJson.Deserialize<NodeMetrics>(
+            "{\"metadata\":{\"name\":\"" + node.Name()
+            + "\"},\"timestamp\":\"" + timestamp.ToString("O", CultureInfo.InvariantCulture)
+            + "\",\"window\":\"30s\",\"usage\":{\"cpu\":\"" + cpu
+            + "\",\"memory\":\"" + memory + "\"}}");
     }
 
     private static PodMetrics CreatePodMetricSample(V1Pod pod, DateTime timestamp, string cpu, string memory = "128Mi")
     {
-        return KubernetesJson.Deserialize<PodMetrics>(JsonSerializer.Serialize(new
-        {
-            metadata = new { name = pod.Name(), @namespace = pod.Namespace() },
-            timestamp,
-            window = "30s",
-            containers = new[]
-            {
-                new
-                {
-                    name = "app",
-                    usage = new Dictionary<string, string> { ["cpu"] = cpu, ["memory"] = memory },
-                },
-            },
-        }));
+        return KubernetesJson.Deserialize<PodMetrics>(
+            "{\"metadata\":{\"name\":\"" + pod.Name()
+            + "\",\"namespace\":\"" + pod.Namespace()
+            + "\"},\"timestamp\":\"" + timestamp.ToString("O", CultureInfo.InvariantCulture)
+            + "\",\"window\":\"30s\",\"containers\":[{\"name\":\"app\",\"usage\":{\"cpu\":\"" + cpu
+            + "\",\"memory\":\"" + memory + "\"}}]}");
     }
 
     private static MetricResultSet CreateMetricResult(string queryName, double value, string podName = "metrics-pod") => new()

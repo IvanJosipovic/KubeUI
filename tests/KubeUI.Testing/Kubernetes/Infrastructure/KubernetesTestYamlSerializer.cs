@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using YamlDotNet.Core;
 
@@ -11,7 +12,8 @@ public sealed class KubernetesTestYamlSerializer : IKubernetesYamlSerializer, ID
     public KubernetesTestYamlSerializer(bool jsonAllowReflection)
     {
         _services = new ServiceCollection()
-            .AddKubeUIKubernetesServices(jsonAllowReflection: jsonAllowReflection)
+            .AddKubeUIKubernetesServices(
+                jsonAllowReflection: jsonAllowReflection && JsonSerializer.IsReflectionEnabledByDefault)
             .BuildServiceProvider();
         _serializer = _services.GetRequiredService<IKubernetesYamlSerializer>();
     }

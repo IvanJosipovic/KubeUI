@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Avalonia.Controls.Notifications;
 using Dock.Model.Core;
 using HanumanInstitute.MvvmDialogs;
@@ -39,7 +40,8 @@ public static class KubeUIAvaloniaServiceCollectionExtensions
     {
         services.AddKubeUIAvaloniaServices();
         services.AddKubeUIKubernetesServices(
-            jsonAllowReflection: !features.DisableJsonSerializationReflection);
+            jsonAllowReflection: JsonSerializer.IsReflectionEnabledByDefault
+                && !features.DisableJsonSerializationReflection);
         services.AddKubeUICiliumFeature();
         services.Replace(ServiceDescriptor.Singleton<IThreadDispatcher>(AvaloniaScheduler.Instance));
         services.AddKubeUIDialogServices();

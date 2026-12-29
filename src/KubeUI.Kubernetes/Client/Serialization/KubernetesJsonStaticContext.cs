@@ -161,6 +161,7 @@ namespace KubeUI.Kubernetes.Serialization;
 [JsonSerializable(typeof(PodMetricsList))]
 [JsonSerializable(typeof(PrometheusClientQueryRangeResponse))]
 [JsonSerializable(typeof(V1Patch.PatchType))]
+[JsonSerializable(typeof(string))]
 [JsonSourceGenerationOptions(
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

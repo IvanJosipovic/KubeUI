@@ -145,7 +145,7 @@ public sealed class HelmReleasesViewModelTests : IDisposable
         }
 
         helm.Setup(service => service.GetValuesAsync(It.IsAny<HelmConnection>(), "web", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(JsonSerializer.SerializeToElement(new { replicas = 4 }));
+            .ReturnsAsync(JsonElement.Parse("""{"replicas":4}"""));
         await viewModel.ViewValuesCommand.ExecuteAsync(new HelmRelease("web", "apps", 1, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), "deployed", "web-1.0", ""));
         viewModel.Status.ShouldBeEmpty();
         yaml.YamlDocument.Text.ShouldContain("replicas: 4");

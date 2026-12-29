@@ -191,6 +191,11 @@ public sealed class SerializationFeatureTests
     [Fact]
     public void yaml_reflection_serialization_uses_each_instances_extension_data_and_ignore_values()
     {
+        if (!JsonSerializer.IsReflectionEnabledByDefault)
+        {
+            return;
+        }
+
         using var host = CreateHost(disableJsonReflection: false);
         var serializer = host.Services.GetRequiredService<IKubernetesYamlSerializer>();
         using var firstValue = JsonDocument.Parse("\"first-value\"");
@@ -265,7 +270,7 @@ public sealed class SerializationFeatureTests
         var podYaml = yamlSerializer.Serialize(pod);
         GetRootYamlMappingKeys(podYaml).ShouldBe(["apiVersion", "kind", "metadata"]);
         yamlSerializer.Deserialize<V1Pod>(podYaml).Metadata.Name.ShouldBe("generated-pod");
-        if (disableJsonReflection)
+        if (disableJsonReflection || !JsonSerializer.IsReflectionEnabledByDefault)
         {
             Should.Throw<NotSupportedException>(() => Utilities.CloneObject(resource, jsonSerializer));
             Should.Throw<NotSupportedException>(() => jsonSerializer.Serialize(resource));
