@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using k8s.Models;
@@ -7,6 +8,7 @@ using KubeUI.Kubernetes.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
 
 namespace KubeUI.Kubernetes.Tests.Configuration;
 
@@ -238,6 +240,27 @@ public class KubernetesYamlTests : IDisposable
         ((Dictionary<object, object>)restoredExtension["options"])["mode"].ShouldBe("strict");
         ((List<object>)restoredExtension["servers"]).ShouldBe(new object[] { "one", "two" });
         ((Dictionary<object, object>)restoredExtension["json"])["items"].ShouldBeOfType<List<object>>();
+    }
+
+    [Fact]
+    public void KubeConfigNamedExtension_RoundTripsAdditionalClrIntegerTypes()
+    {
+        object[] values = [(sbyte)-1, (ushort)2, (uint)3, (ulong)4];
+
+        foreach (var value in values)
+        {
+            var extension = new k8s.KubeConfigModels.NamedExtension
+            {
+                Name = "sample",
+                Extension = value,
+            };
+
+            var restored = KubernetesYaml.Deserialize<k8s.KubeConfigModels.NamedExtension>(
+                KubernetesYaml.Serialize(extension));
+
+            Convert.ToInt64((object)restored.Extension, CultureInfo.InvariantCulture)
+                .ShouldBe(Convert.ToInt64(value, CultureInfo.InvariantCulture));
+        }
     }
 
     [Fact]
@@ -948,6 +971,73 @@ public class KubernetesYamlTests : IDisposable
         var pod = KubernetesYaml.Deserialize(parser, typeof(V1Pod), strict: true).ShouldBeOfType<V1Pod>();
 
         pod.Metadata.Annotations["app"].ShouldBe("override");
+    }
+
+    [Fact]
+    public void DeserializeFromParser_AdvancesBetweenDocuments()
+    {
+        using var reader = new StringReader("""
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: first
+            ---
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: second
+            """);
+        var parser = new Parser(reader);
+        parser.Consume<StreamStart>();
+
+        var first = KubernetesYaml.Deserialize(parser, typeof(V1Pod)).ShouldBeOfType<V1Pod>();
+        var second = KubernetesYaml.Deserialize(parser, typeof(V1Pod)).ShouldBeOfType<V1Pod>();
+
+        first.Metadata.Name.ShouldBe("first");
+        second.Metadata.Name.ShouldBe("second");
+    }
+
+    [Fact]
+    public void Deserialize_LenientDuplicateKeysPreserveConversionError()
+    {
+        const string yaml = """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: first
+              name: second
+            spec:
+              activeDeadlineSeconds: a
+            """;
+
+        var exception = Should.Throw<YamlException>(() => KubernetesYaml.Deserialize<V1Pod>(yaml, strict: false));
+
+        exception.Message.ShouldContain("correct format");
+        exception.InnerException.ShouldBeOfType<JsonException>();
+    }
+
+    [Fact]
+    public void LoadAllFromString_AnnotatesConversionErrorInSecondDocument()
+    {
+        const string yaml = """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: first
+            ---
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: second
+            spec:
+              activeDeadlineSeconds: a
+            """;
+
+        var exception = Should.Throw<YamlException>(() =>
+            KubernetesYaml.LoadAllFromString(yaml, _ => typeof(V1Pod), strict: false));
+
+        exception.Start.Line.ShouldBe(11);
+        exception.Message.ShouldContain("correct format");
     }
 
     [Fact]

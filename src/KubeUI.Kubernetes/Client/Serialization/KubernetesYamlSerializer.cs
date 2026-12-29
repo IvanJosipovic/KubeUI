@@ -99,8 +99,10 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
         ArgumentNullException.ThrowIfNull(resolveType);
 
         List<object> resources = [];
-        foreach (var document in ReadDocuments(yaml, strict))
+        var documents = ReadDocuments(yaml, strict);
+        for (var documentIndex = 0; documentIndex < documents.Count; documentIndex++)
         {
+            var document = documents[documentIndex];
             if (document.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
                 continue;
@@ -128,7 +130,7 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
             }
             catch (YamlException exception) when (exception.InnerException is JsonException)
             {
-                throw AnnotateJsonException(yaml, exception);
+                throw AnnotateJsonException(yaml, exception, documentIndex);
             }
         }
 
@@ -221,6 +223,7 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
             if (current is DocumentEnd)
             {
                 emitter.Emit(new StreamEnd());
+                parser.MoveNext();
                 break;
             }
 
@@ -294,10 +297,13 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
             _ => 2,
         };
 
-    private static YamlException AnnotateJsonException(string yaml, YamlException exception)
+    private static YamlException AnnotateJsonException(
+        string yaml,
+        YamlException exception,
+        int documentIndex = 0)
     {
         if (exception.InnerException is not JsonException jsonException
-            || !TryFindScalar(yaml, jsonException.Path, out var scalar))
+            || !TryFindScalar(yaml, jsonException.Path, documentIndex, out var scalar))
         {
             return exception;
         }
@@ -305,7 +311,11 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
         return new YamlException(scalar.Start, scalar.End, exception.Message, jsonException);
     }
 
-    private static bool TryFindScalar(string yaml, string? path, out YamlScalarNode scalar)
+    private static bool TryFindScalar(
+        string yaml,
+        string? path,
+        int documentIndex,
+        out YamlScalarNode scalar)
     {
         scalar = default!;
         if (string.IsNullOrEmpty(path))
@@ -315,8 +325,16 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
 
         var stream = new YamlStream();
         using var reader = new StringReader(yaml);
-        stream.Load(reader);
-        if (stream.Documents.Count != 1)
+        try
+        {
+            stream.Load(reader);
+        }
+        catch (YamlException)
+        {
+            return false;
+        }
+
+        if (documentIndex < 0 || documentIndex >= stream.Documents.Count)
         {
             return false;
         }
@@ -325,7 +343,7 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
             .Replace("['", ".", StringComparison.Ordinal)
             .Replace("']", string.Empty, StringComparison.Ordinal)
             .TrimStart('.');
-        var node = stream.Documents[0].RootNode;
+        var node = stream.Documents[documentIndex].RootNode;
         foreach (var segment in normalizedPath.Split('.', StringSplitOptions.RemoveEmptyEntries))
         {
             var indexStart = segment.IndexOf('[');

@@ -420,6 +420,7 @@ apm_modules/
 .agents/
 .opencode/
 .cursor/
+.worktrees/
 .codex/
 .gemini/
 .mcp.json

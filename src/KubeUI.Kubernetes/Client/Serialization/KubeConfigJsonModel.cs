@@ -487,13 +487,25 @@ internal static class KubeConfigJsonModelConversion
             case byte integer:
                 writer.WriteNumberValue(integer);
                 break;
+            case sbyte integer:
+                writer.WriteNumberValue(integer);
+                break;
             case short integer:
+                writer.WriteNumberValue(integer);
+                break;
+            case ushort integer:
                 writer.WriteNumberValue(integer);
                 break;
             case int integer:
                 writer.WriteNumberValue(integer);
                 break;
+            case uint integer:
+                writer.WriteNumberValue(integer);
+                break;
             case long integer:
+                writer.WriteNumberValue(integer);
+                break;
+            case ulong integer:
                 writer.WriteNumberValue(integer);
                 break;
             case float number:
