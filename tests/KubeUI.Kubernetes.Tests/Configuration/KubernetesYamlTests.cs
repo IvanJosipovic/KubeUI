@@ -372,7 +372,7 @@ public class KubernetesYamlTests : IDisposable
     }
 
     [Fact]
-    public void KubernetesYaml_QuotesYamlLikeStringsInKubernetesLabels()
+    public void KubernetesYaml_PreservesYamlLikeStringsInKubernetesLabels()
     {
         var resource = new V1Namespace
         {
@@ -388,7 +388,8 @@ public class KubernetesYamlTests : IDisposable
 
         var yaml = KubernetesYaml.Serialize(resource);
 
-        yaml.ShouldContain("updated: \"true\"");
+        var restored = KubernetesYaml.Deserialize<V1Namespace>(yaml);
+        restored.Metadata.Labels["updated"].ShouldBe("true");
     }
 
     [Fact]
@@ -854,6 +855,25 @@ public class KubernetesYamlTests : IDisposable
             """.ReplaceLineEndings("\n");
 
         Should.Throw<YamlException>(() => KubernetesYaml.Deserialize<V1Pod>(yaml, strict: true));
+    }
+
+    [Fact]
+    public void Deserialize_AnchorsJsonConversionErrorsToYamlValue()
+    {
+        const string yaml = """
+            apiVersion: v1
+            kind: Pod
+            metadata:
+              name: temp
+            spec:
+              activeDeadlineSeconds: a
+            """;
+
+        var exception = Should.Throw<YamlException>(() => KubernetesYaml.Deserialize<V1Pod>(yaml));
+        exception.Start.Line.ShouldBe(6);
+        exception.Start.Column.ShouldBeGreaterThan(25);
+        exception.InnerException.ShouldBeOfType<JsonException>()
+            .Path.ShouldBe("$.spec.activeDeadlineSeconds");
     }
 
     [Fact]

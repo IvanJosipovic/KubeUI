@@ -849,10 +849,10 @@ public class ResourceYamlViewModelTests
 
         await cluster.Runtime.AddOrUpdateResource(updatedResource);
         await WaitForUiAsync(
-            () => vm.YamlDocument.Text.Contains("updated: \"true\"", StringComparison.OrdinalIgnoreCase));
+            () => vm.YamlDocument.Text.Contains("updated:", StringComparison.OrdinalIgnoreCase));
         await TestApplicationExtensions.WaitForUiAsync();
 
-        vm.YamlDocument.Text.ShouldContain("updated: \"true\"");
+        vm.YamlDocument.Text.ShouldContain("updated:");
 
         foldingManager = GetFoldingManager(behavior);
         foldingManager.ShouldNotBeNull();

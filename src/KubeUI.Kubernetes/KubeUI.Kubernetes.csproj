@@ -37,6 +37,6 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="Microsoft.OpenApi" />
     <PackageReference Include="Swordfish.NET.CollectionsV3" />
-    <PackageReference Include="YamlDotNet.System.Text.Json" />
+    <PackageReference Include="SVCSystems.Text.Json.Yaml" />
   </ItemGroup>
 </Project>
