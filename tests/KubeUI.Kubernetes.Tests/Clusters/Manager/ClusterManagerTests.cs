@@ -1,7 +1,6 @@
 using System.Reactive.Concurrency;
 using k8s;
 using k8s.KubeConfigModels;
-using KubeUI.Kubernetes.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
@@ -28,8 +27,7 @@ public class ClusterManagerTests
             services.GetRequiredService<IClusterSettingsStore>(),
             dispatcher,
             services.GetRequiredService<IKubeConfigPathProvider>(),
-            services.GetRequiredService<IKubeConfigDiscovery>(),
-            services.GetRequiredService<IKubernetesYamlSerializer>());
+            services.GetRequiredService<IKubeConfigDiscovery>());
 
         await manager.LoadClustersAsync(TestContext.Current.CancellationToken);
 
@@ -69,8 +67,7 @@ public class ClusterManagerTests
             services.GetRequiredService<IClusterSettingsStore>(),
             dispatcher,
             services.GetRequiredService<IKubeConfigPathProvider>(),
-            services.GetRequiredService<IKubeConfigDiscovery>(),
-            services.GetRequiredService<IKubernetesYamlSerializer>());
+            services.GetRequiredService<IKubeConfigDiscovery>());
 
         var config = new K8SConfiguration
         {
@@ -109,7 +106,7 @@ public class ClusterManagerTests
         });
 
         var existingConfig = CreateKubeConfig("existing-context", "existing-cluster", "existing-user", "https://existing.example.com");
-        File.WriteAllText(kubeConfigPath, SerializeYaml(existingConfig));
+        File.WriteAllText(kubeConfigPath, KubernetesYaml.Serialize(existingConfig));
 
         using var manager = new ClusterManager(
             NullLogger<ClusterManager>.Instance,
@@ -117,15 +114,14 @@ public class ClusterManagerTests
             services.GetRequiredService<IClusterSettingsStore>(),
             dispatcher,
             services.GetRequiredService<IKubeConfigPathProvider>(),
-            services.GetRequiredService<IKubeConfigDiscovery>(),
-            services.GetRequiredService<IKubernetesYamlSerializer>());
+            services.GetRequiredService<IKubeConfigDiscovery>());
 
         await manager.LoadClustersAsync(TestContext.Current.CancellationToken);
         dispatcher.Drain();
         manager.GetCluster("existing-context").ShouldNotBeNull();
 
         var importedConfig = CreateKubeConfig("imported-context", "imported-cluster", "imported-user", "https://imported.example.com");
-        var importedYaml = SerializeYaml(importedConfig);
+        var importedYaml = KubernetesYaml.Serialize(importedConfig);
         importedYaml.ShouldContain("imported-context");
         importedYaml.ShouldContain("imported-cluster");
 
@@ -162,7 +158,7 @@ public class ClusterManagerTests
             "https://test-aks.example.com");
 
         config.FileName = kubeConfigPath;
-        File.WriteAllText(kubeConfigPath, SerializeYaml(config));
+        File.WriteAllText(kubeConfigPath, KubernetesYaml.Serialize(config));
 
         using var manager = new ClusterManager(
             NullLogger<ClusterManager>.Instance,
@@ -170,8 +166,7 @@ public class ClusterManagerTests
             services.GetRequiredService<IClusterSettingsStore>(),
             dispatcher,
             services.GetRequiredService<IKubeConfigPathProvider>(),
-            services.GetRequiredService<IKubeConfigDiscovery>(),
-            services.GetRequiredService<IKubernetesYamlSerializer>());
+            services.GetRequiredService<IKubeConfigDiscovery>());
 
         await manager.LoadClustersAsync(TestContext.Current.CancellationToken);
         dispatcher.Drain();
@@ -427,21 +422,19 @@ public class ClusterManagerTests
     {
         var path = Path.Combine(directory, fileName);
         var config = CreateKubeConfig(contextName, contextName + "-cluster", contextName + "-user", "https://" + contextName + ".example.com");
-        File.WriteAllText(path, SerializeYaml(config));
+        File.WriteAllText(path, KubernetesYaml.Serialize(config));
         return path;
-    }
-
-    private static string SerializeYaml(object value)
-    {
-        using var serializer = new KubernetesTestYamlSerializer(jsonAllowReflection: false);
-        return serializer.Serialize(value);
     }
 
     private sealed class ManagerScope : IAsyncDisposable
     {
         private readonly ServiceProvider _services;
 
-        public ManagerScope(KubernetesTestSettingsStore settings, string defaultPath, string? discoveryDirectory, IKubeConfigDiscovery? discovery = null)
+        public ManagerScope(
+            KubernetesTestSettingsStore settings,
+            string defaultPath,
+            string? discoveryDirectory,
+            IKubeConfigDiscovery? discovery = null)
         {
             Dispatcher = new RecordingThreadDispatcher();
             var dispatcher = Dispatcher;
@@ -461,8 +454,7 @@ public class ClusterManagerTests
                 settings,
                 dispatcher,
                 _services.GetRequiredService<IKubeConfigPathProvider>(),
-                _services.GetRequiredService<IKubeConfigDiscovery>(),
-                _services.GetRequiredService<IKubernetesYamlSerializer>());
+                _services.GetRequiredService<IKubeConfigDiscovery>());
         }
 
         public ClusterManager Manager { get; }

@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using k8s.KubeConfigModels;
 using SVCSystems.Text.Json.Yaml;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
@@ -145,18 +144,6 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
     {
         try
         {
-            if (type == typeof(K8SConfiguration))
-            {
-                return json.Deserialize((JsonTypeInfo<KubeConfigJsonModel>)GetJsonTypeInfo(
-                    GetJsonOptions(strict), typeof(KubeConfigJsonModel)))?.ToKubeConfig();
-            }
-
-            if (type == typeof(NamedExtension))
-            {
-                return json.Deserialize((JsonTypeInfo<NamedExtensionJsonModel>)GetJsonTypeInfo(
-                    GetJsonOptions(strict), typeof(NamedExtensionJsonModel)))?.ToNamedExtension();
-            }
-
             return json.Deserialize(GetJsonTypeInfo(GetJsonOptions(strict), type));
         }
         catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException)
@@ -236,20 +223,6 @@ internal sealed class KubernetesYamlSerializer : IKubernetesYamlSerializer
     private JsonElement SerializeToElement(object value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (value is K8SConfiguration config)
-        {
-            var typeInfo = (JsonTypeInfo<KubeConfigJsonModel>)GetJsonTypeInfo(
-                _jsonOptions, typeof(KubeConfigJsonModel));
-            return JsonSerializer.SerializeToElement(KubeConfigJsonModel.From(config), typeInfo);
-        }
-
-        if (value is NamedExtension extension)
-        {
-            var typeInfo = (JsonTypeInfo<NamedExtensionJsonModel>)GetJsonTypeInfo(
-                _jsonOptions, typeof(NamedExtensionJsonModel));
-            return JsonSerializer.SerializeToElement(NamedExtensionJsonModel.From(extension), typeInfo);
-        }
-
         var rootTypeInfo = GetJsonTypeInfo(_jsonOptions, value.GetType());
         return JsonSerializer.SerializeToElement(value, rootTypeInfo);
     }

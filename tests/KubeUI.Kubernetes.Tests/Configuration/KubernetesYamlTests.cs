@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using k8s.Models;
@@ -194,127 +193,6 @@ public class KubernetesYamlTests : IDisposable
             .ToArray();
 
         rootProperties.ShouldBe(["apiVersion", "kind", "data", "metadata"]);
-    }
-
-    [Fact]
-    public void KubeConfigNamedExtension_RoundTripsDynamicExtensionValues()
-    {
-        using var jsonDocument = JsonDocument.Parse("""{"items":["first",2]}""");
-        var extension = new k8s.KubeConfigModels.NamedExtension
-        {
-            Name = "sample",
-            Extension = new Dictionary<string, object>
-            {
-                ["enabled"] = true,
-                ["disabled"] = false,
-                ["attempts"] = 3,
-                ["fraction"] = 1.25d,
-                ["stringBoolean"] = "true",
-                ["stringInteger"] = "3",
-                ["stringFraction"] = "1.5",
-                ["stringNull"] = "null",
-                ["stringEmpty"] = "",
-                ["optional"] = null!,
-                ["options"] = new Dictionary<string, object> { ["mode"] = "strict" },
-                ["servers"] = new object[] { "one", "two" },
-                ["json"] = jsonDocument.RootElement.Clone(),
-            },
-        };
-
-        var yaml = KubernetesYaml.Serialize(extension);
-        var restored = KubernetesYaml.Deserialize<k8s.KubeConfigModels.NamedExtension>(yaml);
-
-        restored.Name.ShouldBe("sample");
-        var restoredExtension = (Dictionary<object, object>)restored.Extension;
-        restoredExtension.ShouldContainKey("enabled");
-        restoredExtension["enabled"].ShouldBe(true);
-        restoredExtension["disabled"].ShouldBe(false);
-        restoredExtension["attempts"].ShouldBe(3L);
-        restoredExtension["fraction"].ShouldBe(1.25d);
-        restoredExtension["stringBoolean"].ShouldBeOfType<string>().ShouldBe("true");
-        restoredExtension["stringInteger"].ShouldBeOfType<string>().ShouldBe("3");
-        restoredExtension["stringFraction"].ShouldBeOfType<string>().ShouldBe("1.5");
-        restoredExtension["stringNull"].ShouldBeOfType<string>().ShouldBe("null");
-        restoredExtension["stringEmpty"].ShouldBeOfType<string>().ShouldBeEmpty();
-        restoredExtension["optional"].ShouldBeNull();
-        ((Dictionary<object, object>)restoredExtension["options"])["mode"].ShouldBe("strict");
-        ((List<object>)restoredExtension["servers"]).ShouldBe(new object[] { "one", "two" });
-        ((Dictionary<object, object>)restoredExtension["json"])["items"].ShouldBeOfType<List<object>>();
-    }
-
-    [Fact]
-    public void KubeConfigNamedExtension_RoundTripsAdditionalClrIntegerTypes()
-    {
-        object[] values = [(sbyte)-1, (ushort)2, (uint)3, (ulong)4];
-
-        foreach (var value in values)
-        {
-            var extension = new k8s.KubeConfigModels.NamedExtension
-            {
-                Name = "sample",
-                Extension = value,
-            };
-
-            var restored = KubernetesYaml.Deserialize<k8s.KubeConfigModels.NamedExtension>(
-                KubernetesYaml.Serialize(extension));
-
-            Convert.ToInt64((object)restored.Extension, CultureInfo.InvariantCulture)
-                .ShouldBe(Convert.ToInt64(value, CultureInfo.InvariantCulture));
-        }
-    }
-
-    [Fact]
-    public void KubeConfigNamedExtension_PreservesMaxUnsignedInteger()
-    {
-        var extension = new k8s.KubeConfigModels.NamedExtension
-        {
-            Name = "sample",
-            Extension = ulong.MaxValue,
-        };
-
-        var restored = KubernetesYaml.Deserialize<k8s.KubeConfigModels.NamedExtension>(
-            KubernetesYaml.Serialize(extension));
-
-        ((object)restored.Extension).ShouldBeOfType<ulong>().ShouldBe(ulong.MaxValue);
-    }
-
-    [Fact]
-    public void KubeConfigNamedExtension_IgnoresUnknownFields()
-    {
-        var yaml = """
-            name: sample
-            extension: true
-            futureField: ignored
-            """.ReplaceLineEndings("\n");
-
-        var restored = KubernetesYaml.Deserialize<k8s.KubeConfigModels.NamedExtension>(yaml, strict: true);
-
-        restored.Name.ShouldBe("sample");
-        ((object)restored.Extension).ShouldBe(true);
-    }
-
-    [Fact]
-    public void KubeConfigNamedExtension_RejectsNonStringExtensionMapKeys()
-    {
-        var extension = new k8s.KubeConfigModels.NamedExtension
-        {
-            Name = "sample",
-            Extension = new Dictionary<object, object> { [1] = "invalid" },
-        };
-
-        Should.Throw<YamlException>(() => KubernetesYaml.Serialize(extension));
-    }
-
-    [Fact]
-    public void KubeConfigNamedExtension_RejectsUnsupportedExtensionValues()
-    {
-        var extension = new k8s.KubeConfigModels.NamedExtension
-        {
-            Name = "sample",
-            Extension = new object(),
-        };
-
-        Should.Throw<YamlException>(() => KubernetesYaml.Serialize(extension));
     }
 
     [Fact]
@@ -815,44 +693,6 @@ public class KubernetesYamlTests : IDisposable
         resource.Properties["spec"].GetProperty("group").GetString().ShouldBe("kubeui.com");
         resource.Properties["spec"].GetProperty("versions")[0].GetProperty("name").GetString().ShouldBe("v1beta1");
         resource.Properties["spec"].GetProperty("names").GetProperty("plural").GetString().ShouldBe("tests");
-    }
-
-    [Fact]
-    public void KubeConfig_RoundTripsConnectionAndCredentialFields()
-    {
-        var config = new k8s.KubeConfigModels.K8SConfiguration
-        {
-            CurrentContext = "sample",
-            Clusters = [new k8s.KubeConfigModels.Cluster
-            {
-                Name = "cluster",
-                ClusterEndpoint = new k8s.KubeConfigModels.ClusterEndpoint { Server = "https://127.0.0.1" },
-            }],
-            Contexts = [new k8s.KubeConfigModels.Context
-            {
-                Name = "sample",
-                ContextDetails = new k8s.KubeConfigModels.ContextDetails
-                {
-                    Cluster = "cluster",
-                    User = "user",
-                    Namespace = "my-app",
-                },
-            }],
-            Users = [new k8s.KubeConfigModels.User
-            {
-                Name = "user",
-                UserCredentials = new k8s.KubeConfigModels.UserCredentials { Token = "fake-token" },
-            }],
-        };
-
-        var yaml = KubernetesYaml.Serialize(config);
-        var restored = KubernetesYaml.Deserialize<k8s.KubeConfigModels.K8SConfiguration>(yaml);
-
-        restored.CurrentContext.ShouldBe("sample");
-        restored.Clusters.Single().ClusterEndpoint.Server.ShouldBe("https://127.0.0.1");
-        restored.Contexts.Single().ContextDetails.Cluster.ShouldBe("cluster");
-        restored.Contexts.Single().ContextDetails.Namespace.ShouldBe("my-app");
-        restored.Users.Single().UserCredentials.Token.ShouldBe("fake-token");
     }
 
     [Fact]

@@ -4,8 +4,6 @@ using CliWrap;
 using CliWrap.Exceptions;
 using k8s;
 using k8s.KubeConfigModels;
-using KubeUI.Kubernetes.Serialization;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace KubeUI.Testing.Kubernetes.Scenarios;
 
@@ -114,11 +112,8 @@ public static class Kind
 
     public static async Task<K8SConfiguration> GetK8SConfiguration(string name, CancellationToken cancellationToken = default)
     {
-        using var services = new ServiceCollection()
-            .AddKubeUIKubernetesServices(jsonAllowReflection: false)
-            .BuildServiceProvider();
-        var serializer = services.GetRequiredService<IKubernetesYamlSerializer>();
-        var kubeConfig = serializer.Deserialize<K8SConfiguration>(await GetKubeConfig(name, cancellationToken).ConfigureAwait(false));
+        var kubeConfig = KubernetesYaml.Deserialize<K8SConfiguration>(
+            await GetKubeConfig(name, cancellationToken).ConfigureAwait(false));
         if (kubeConfig is null)
         {
             throw new InvalidOperationException($"kind did not return a valid kubeconfig for cluster '{name}'.");

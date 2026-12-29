@@ -161,7 +161,8 @@ namespace KubeUI.Kubernetes.Serialization;
 [JsonSerializable(typeof(PodMetricsList))]
 [JsonSerializable(typeof(PrometheusClientQueryRangeResponse))]
 [JsonSerializable(typeof(V1Patch.PatchType))]
-[JsonSerializable(typeof(string))]
+// Kubeconfig roots stay YAML-only because NamedExtension.Extension is dynamic and breaks System.Text.Json source generation.
+
 [JsonSourceGenerationOptions(
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

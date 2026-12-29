@@ -77,12 +77,10 @@ public static partial class KubeUIKubernetesServiceCollectionExtensions
         return allowReflection
             ? JsonTypeInfoResolver.Combine(
                 KubernetesJsonStaticContext.Default,
-                KubeConfigJsonStaticContext.Default,
                 SourceGenerationContext.Default,
                 reflectionResolver)
             : JsonTypeInfoResolver.Combine(
                 KubernetesJsonStaticContext.Default,
-                KubeConfigJsonStaticContext.Default,
                 SourceGenerationContext.Default);
     }
 
