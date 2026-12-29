@@ -264,6 +264,21 @@ public class KubernetesYamlTests : IDisposable
     }
 
     [Fact]
+    public void KubeConfigNamedExtension_PreservesMaxUnsignedInteger()
+    {
+        var extension = new k8s.KubeConfigModels.NamedExtension
+        {
+            Name = "sample",
+            Extension = ulong.MaxValue,
+        };
+
+        var restored = KubernetesYaml.Deserialize<k8s.KubeConfigModels.NamedExtension>(
+            KubernetesYaml.Serialize(extension));
+
+        ((object)restored.Extension).ShouldBeOfType<ulong>().ShouldBe(ulong.MaxValue);
+    }
+
+    [Fact]
     public void KubeConfigNamedExtension_IgnoresUnknownFields()
     {
         var yaml = """

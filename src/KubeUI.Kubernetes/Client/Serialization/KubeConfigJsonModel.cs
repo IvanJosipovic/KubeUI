@@ -433,6 +433,7 @@ internal static class KubeConfigJsonModelConversion
             JsonValueKind.Array => element.EnumerateArray().Select(FromJsonElement).ToList(),
             JsonValueKind.String => element.GetString(),
             JsonValueKind.Number when element.TryGetInt64(out var integer) => integer,
+            JsonValueKind.Number when element.TryGetUInt64(out var unsignedInteger) => unsignedInteger,
             JsonValueKind.Number => element.GetDouble(),
             JsonValueKind.True => true,
             JsonValueKind.False => false,
