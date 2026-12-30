@@ -406,6 +406,7 @@ packed
 .dotnet
 .testagent
 .netcoredbg-mcp.pid
+.worktrees/
 
 
 # APM dependencies
