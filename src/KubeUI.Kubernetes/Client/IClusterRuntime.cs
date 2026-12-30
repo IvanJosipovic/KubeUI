@@ -20,6 +20,7 @@ public interface IClusterRuntime
     event Action<WatchEventType, GroupApiVersionKind, IKubernetesObject<V1ObjectMeta>>? OnChange;
     event Action<IClusterRuntime>? NamespaceSelectionRequired;
     event Action<IClusterRuntime, GroupApiVersionKind>? ResourceSeeded;
+    event Action<IClusterRuntime, GroupApiVersionKind, object>? ResourceContainerAdded;
     event Action<IClusterRuntime, GroupApiVersionKind, object>? ResourceUnseeded;
     IKubernetes? Client { get; set; }
     K8SConfiguration KubeConfig { get; set; }

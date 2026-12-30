@@ -109,7 +109,8 @@ public sealed class ClusterInformerStatsViewTests
 
         await workspace.Runtime.DeleteResource(crd);
         await TestWait.UntilAsync(
-            () => !workspace.Runtime.Objects.ContainsKey(kind),
+            () => !workspace.Runtime.Objects.ContainsKey(kind)
+                && Volatile.Read(ref activeSubscriptions) == 0,
             TimeSpan.FromSeconds(10),
             cancellationToken: TestContext.Current.CancellationToken,
             beforePoll: () => Dispatcher.UIThread.RunJobs());

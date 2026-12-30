@@ -60,6 +60,7 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
         if (_runtime is not null)
         {
             _runtime.ResourceSeeded -= OnResourceSeeded;
+            _runtime.ResourceContainerAdded -= OnResourceContainerAdded;
             _runtime.ResourceUnseeded -= OnResourceUnseeded;
         }
 
@@ -67,6 +68,7 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
         Cluster = cluster;
         _runtime = cluster.Runtime;
         _runtime.ResourceSeeded += OnResourceSeeded;
+        _runtime.ResourceContainerAdded += OnResourceContainerAdded;
         _runtime.ResourceUnseeded += OnResourceUnseeded;
         Id = GetDocumentId(cluster);
         Title = string.Format(
@@ -94,6 +96,7 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
         if (_runtime is not null)
         {
             _runtime.ResourceSeeded -= OnResourceSeeded;
+            _runtime.ResourceContainerAdded -= OnResourceContainerAdded;
             _runtime.ResourceUnseeded -= OnResourceUnseeded;
         }
 
@@ -142,6 +145,17 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
             if (ReferenceEquals(runtime, _runtime) && runtime.Objects.TryGetValue(kind, out var value))
             {
                 AttachContainer(kind, value);
+            }
+        });
+    }
+
+    private void OnResourceContainerAdded(IClusterRuntime runtime, GroupApiVersionKind kind, object container)
+    {
+        _dispatcher.Invoke(() =>
+        {
+            if (ReferenceEquals(runtime, _runtime))
+            {
+                AttachContainer(kind, container);
             }
         });
     }

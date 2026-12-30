@@ -52,6 +52,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public event Action<WatchEventType, GroupApiVersionKind, IKubernetesObject<V1ObjectMeta>>? OnChange;
     public event Action<IClusterRuntime>? NamespaceSelectionRequired;
     public event Action<IClusterRuntime, GroupApiVersionKind>? ResourceSeeded;
+    public event Action<IClusterRuntime, GroupApiVersionKind, object>? ResourceContainerAdded;
     public event Action<IClusterRuntime, GroupApiVersionKind, object>? ResourceUnseeded;
 
     private readonly SemaphoreSlim _connectionLimiter = new(1, 1);
@@ -574,6 +575,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
             container.Informers.Add(informer);
             container.InformerRegistrations.Add(informer.Register(GetGenericResourceInformerCallback(kind)));
+            ResourceContainerAdded?.Invoke(this, kind, container);
 
             informer.StartWatching();
 
@@ -667,6 +669,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 #pragma warning restore CA2000
             container.Informers.Add(informer);
             container.InformerRegistrations.Add(informer.Register(GetResourceInformerCallback<T>()));
+            ResourceContainerAdded?.Invoke(this, kind, container);
             informer.StartWatching();
 
             // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
@@ -1380,12 +1383,37 @@ public interface IClearableResourceContainer : IResourceContainer
 public partial class ContainerClass<T> : ObservableObject, IClearableResourceContainer where T : class, IKubernetesObject<V1ObjectMeta>, new()
 {
     private Lazy<Task>? _seedTask;
+    private readonly Lock _queryItemsLock = new();
+    private readonly Dictionary<ResourceCacheKey, T> _queryItems = [];
 
     public int InformerCount => Informers.Count;
 
     public bool IsSeeded => InformerCount > 0;
 
     public ISourceCache<T, ResourceCacheKey> Items { get; } = new SourceCache<T, ResourceCacheKey>(ResourceCacheKey.From);
+
+    public ContainerClass()
+    {
+        _ = Items.Connect().Subscribe(changes =>
+        {
+            lock (_queryItemsLock)
+            {
+                foreach (var change in changes)
+                {
+                    switch (change.Reason)
+                    {
+                        case ChangeReason.Add:
+                        case ChangeReason.Update:
+                            _queryItems[change.Key] = change.Current;
+                            break;
+                        case ChangeReason.Remove:
+                            _queryItems.Remove(change.Key);
+                            break;
+                    }
+                }
+            }
+        });
+    }
 
     public IObservable<ResourceChange> ConnectChanges(GroupApiVersionKind kind)
     {
@@ -1434,24 +1462,27 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
         var reverseComparer = Comparer<IKubernetesObject<V1ObjectMeta>>.Create(
             (left, right) => comparer.Compare(right, left));
         var best = new PriorityQueue<IKubernetesObject<V1ObjectMeta>, IKubernetesObject<V1ObjectMeta>>(reverseComparer);
-        foreach (var item in Items.Items)
+        lock (_queryItemsLock)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var resource = (IKubernetesObject<V1ObjectMeta>)item;
-            if (!predicate(resource))
-                continue;
-
-            if (best.Count < limit)
+            foreach (var item in _queryItems.Values)
             {
-                best.Enqueue(resource, resource);
-                continue;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                var resource = (IKubernetesObject<V1ObjectMeta>)item;
+                if (!predicate(resource))
+                    continue;
 
-            if (best.TryPeek(out _, out var currentWorst)
-                && comparer.Compare(resource, currentWorst) < 0)
-            {
-                best.Dequeue();
-                best.Enqueue(resource, resource);
+                if (best.Count < limit)
+                {
+                    best.Enqueue(resource, resource);
+                    continue;
+                }
+
+                if (best.TryPeek(out _, out var currentWorst)
+                    && comparer.Compare(resource, currentWorst) < 0)
+                {
+                    best.Dequeue();
+                    best.Enqueue(resource, resource);
+                }
             }
         }
 
