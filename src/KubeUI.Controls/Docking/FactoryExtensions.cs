@@ -7,13 +7,15 @@ public static class FactoryExtensions
 {
     public static IDockable? FindDockableById(this IFactory factory, string id)
     {
-        return factory.Find(x => string.Equals(x.Id, id, StringComparison.Ordinal)).FirstOrDefault()
+        var root = factory.GetDockable<IRootDock>("Root");
+        return (root is null ? null : factory.FindDockable(root, x => string.Equals(x.Id, id, StringComparison.Ordinal)))
             ?? factory.GetDockable<IDocumentDock>("Documents")?.VisibleDockables?
                 .FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.Ordinal))
             ?? factory.GetDockable<IToolDock>("RightDock")?.VisibleDockables?
                 .FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.Ordinal))
             ?? factory.GetDockable<IToolDock>("BottomDock")?.VisibleDockables?
-                .FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.Ordinal));
+                .FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.Ordinal))
+            ?? factory.Find(x => string.Equals(x.Id, id, StringComparison.Ordinal)).FirstOrDefault();
     }
 
     /// <summary>
