@@ -80,7 +80,12 @@ public sealed class NavigationView : KubeUIView<NavigationViewModel>
                             .Header(AppLanguageManager.Instance.NavigationView_ContextMenu_Settings.ToBinding())
                             .Command(node, x => x.OpenSettingsCommand)
                             .CommandParameter(node)
-                            .Icon(new FluentIcon().Icon(Icon.Settings))
+                            .Icon(new FluentIcon().Icon(Icon.Settings)),
+                        new MenuItem()
+                            .Header(AppLanguageManager.Instance.NavigationView_ContextMenu_InformerStats.ToBinding())
+                            .Command(node, x => x.OpenInformerStatsCommand)
+                            .CommandParameter(node)
+                            .Icon(new FluentIcon().Icon(Icon.DataUsage))
                     ))
                 .Child(
                     new StackPanel()

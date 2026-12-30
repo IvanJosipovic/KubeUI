@@ -609,7 +609,7 @@ public class ClusterWorkspaceTests
         await workspace.Disconnect();
 
         await TestWait.UntilAsync(
-            () => informers.Count == 0 && registrations.Count == 0,
+            () => GetInformers(container).Count == 0 && registrations.Count == 0,
             TimeSpan.FromSeconds(10),
             cancellationToken: TestContext.Current.CancellationToken,
             beforePoll: () => Dispatcher.UIThread.RunJobs());
@@ -1249,11 +1249,8 @@ public class ClusterWorkspaceTests
             : null;
     }
 
-    private static IList<IResourceInformer> GetInformers(object container)
-    {
-        return (IList<IResourceInformer>)(container.GetType().GetProperty("Informers")?.GetValue(container)
-            ?? throw new InvalidOperationException("Container does not expose Informers."));
-    }
+    private static IReadOnlyCollection<IResourceInformer> GetInformers(object container)
+        => ((IResourceContainer)container).Informers.Items;
 
     private static IList<IResourceInformerRegistration> GetInformerRegistrations(object container)
     {

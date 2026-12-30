@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/IvanJosipovic/KubeUI/compare/v1.11.0...v1.12.0) (2026-12-30)
+
+
+### Features
+
+* add informer statistics feature ([#1754](https://github.com/IvanJosipovic/KubeUI/issues/1754)) ([f692507](https://github.com/IvanJosipovic/KubeUI/commit/f6925074bb506448e5917cb98c4e14013996b5bf))
+
 ## [1.11.0](https://github.com/IvanJosipovic/KubeUI/compare/v1.10.0...v1.11.0) (2026-12-28)
 
 

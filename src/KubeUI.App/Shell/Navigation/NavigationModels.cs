@@ -84,6 +84,9 @@ public partial class ClusterNavigationNode : NavigationItem, IDisposable
     [ObservableProperty]
     public partial ICommand? OpenSettingsCommand { get; set; }
 
+    [ObservableProperty]
+    public partial ICommand? OpenInformerStatsCommand { get; set; }
+
     internal void UpdateNavigationIds(string oldName, string newName)
     {
         if (string.Equals(oldName, newName, StringComparison.Ordinal))

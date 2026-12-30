@@ -56,7 +56,7 @@ internal static class ClusterResourceChangeFeed
                 }
             }
 
-            void ResourceUnseeded(IClusterRuntime sender, GroupApiVersionKind kind)
+            void ResourceUnseeded(IClusterRuntime sender, GroupApiVersionKind kind, object container)
             {
                 if (!ReferenceEquals(sender, runtime))
                 {

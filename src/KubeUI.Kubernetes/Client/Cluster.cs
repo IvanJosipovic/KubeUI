@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -49,7 +50,8 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     public event Action<WatchEventType, GroupApiVersionKind, IKubernetesObject<V1ObjectMeta>>? OnChange;
     public event Action<IClusterRuntime>? NamespaceSelectionRequired;
     public event Action<IClusterRuntime, GroupApiVersionKind>? ResourceSeeded;
-    public event Action<IClusterRuntime, GroupApiVersionKind>? ResourceUnseeded;
+    public event Action<IClusterRuntime, GroupApiVersionKind, object>? ResourceContainerAdded;
+    public event Action<IClusterRuntime, GroupApiVersionKind, object>? ResourceUnseeded;
 
     private readonly SemaphoreSlim _connectionLimiter = new(1, 1);
     private readonly SemaphoreSlim _connectionLifecycleLimiter = new(1, 1);
@@ -571,6 +573,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
             container.Informers.Add(informer);
             container.InformerRegistrations.Add(informer.Register(GetGenericResourceInformerCallback(kind)));
+            ResourceContainerAdded?.Invoke(this, kind, container);
 
             informer.StartWatching();
 
@@ -659,9 +662,12 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
         if (CanI(kind, Verb.List, null, null, skipIncompleteRulesFallback: true)
             && CanI(kind, Verb.Watch, null, null, skipIncompleteRulesFallback: true))
         {
+#pragma warning disable CA2000 // ContainerClass owns and disposes the registered informer.
             var informer = new ResourceInformer<T>(client, _serviceProvider.GetRequiredService<IHostApplicationLifetime>(), _loggerFactory.CreateLogger<ResourceInformer<T>>(), resourceListLimit: 10000);
+#pragma warning restore CA2000
             container.Informers.Add(informer);
             container.InformerRegistrations.Add(informer.Register(GetResourceInformerCallback<T>()));
+            ResourceContainerAdded?.Invoke(this, kind, container);
             informer.StartWatching();
 
             // RunInfinite handles cancellation internally; passing the token to Task.Run would skip the task and its cleanup.
@@ -689,7 +695,9 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
                 if (CanI(kind, Verb.List, ns, null, skipIncompleteRulesFallback: true)
                     && CanI(kind, Verb.Watch, ns, null, skipIncompleteRulesFallback: true))
                 {
+#pragma warning disable CA2000 // ContainerClass owns and disposes the registered informer.
                     var informer = new ResourceInformer<T>(client, _serviceProvider.GetRequiredService<IHostApplicationLifetime>(), _loggerFactory.CreateLogger<ResourceInformer<T>>(), @namespace: ns, resourceListLimit: 10000);
+#pragma warning restore CA2000
                     container.Informers.Add(informer);
                     container.InformerRegistrations.Add(informer.Register(GetResourceInformerCallback<T>()));
                     informer.StartWatching();
@@ -873,7 +881,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
             return false;
         }
 
-        ResourceUnseeded?.Invoke(this, kind);
+        ResourceUnseeded?.Invoke(this, kind, existingContainer);
 
         if (existingContainer is IClearableResourceContainer resourceContainer)
         {
@@ -1204,7 +1212,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
 
         if (Objects.TryGetValue(kind, out var obj) && obj is ContainerClass<T> container)
         {
-            var tasks = container.Informers.Select(x => x.ReadyAsync(token.Value));
+            var tasks = container.Informers.Items.Select(x => x.ReadyAsync(token.Value));
             await Task.WhenAll(tasks).WaitAsync(token.Value).ConfigureAwait(false);
         }
 
@@ -1287,7 +1295,7 @@ public sealed partial class Cluster : ObservableObject, IClusterRuntime, ICluste
     {
         foreach (var pair in Objects)
         {
-            ResourceUnseeded?.Invoke(this, pair.Key);
+            ResourceUnseeded?.Invoke(this, pair.Key, pair.Value);
 
             if (pair.Value is IClearableResourceContainer resourceContainer)
             {
@@ -1333,8 +1341,12 @@ public interface IResourceContainer
 {
     int InformerCount { get; }
     bool IsSeeded { get; }
+    /// <summary>Gets the active informer instances in notification order.</summary>
+    IObservableList<IResourceInformer> Informers { get; }
     IObservable<ResourceChange> ConnectChanges(GroupApiVersionKind kind);
     IObservable<int> ConnectCount();
+    /// <summary>Observes the cached count for one namespace, or all namespaces when null.</summary>
+    IObservable<int> ConnectCount(string? namespaceName);
     IReadOnlyList<IKubernetesObject<V1ObjectMeta>> Snapshot();
 
     /// <summary>
@@ -1361,19 +1373,37 @@ public interface IClearableResourceContainer : IResourceContainer
 public partial class ContainerClass<T> : ObservableObject, IClearableResourceContainer where T : class, IKubernetesObject<V1ObjectMeta>, new()
 {
     private Lazy<Task>? _seedTask;
-    private readonly ConcurrentDictionary<ResourceCacheKey, T> _queryItems = new();
-    private IDisposable _queryIndexSubscription;
-
-    public ContainerClass()
-    {
-        _queryIndexSubscription = SubscribeToQueryIndex();
-    }
+    private readonly Lock _queryItemsLock = new();
+    private readonly Dictionary<ResourceCacheKey, T> _queryItems = [];
 
     public int InformerCount => Informers.Count;
 
     public bool IsSeeded => InformerCount > 0;
 
     public ISourceCache<T, ResourceCacheKey> Items { get; } = new SourceCache<T, ResourceCacheKey>(ResourceCacheKey.From);
+
+    public ContainerClass()
+    {
+        _ = Items.Connect().Subscribe(changes =>
+        {
+            lock (_queryItemsLock)
+            {
+                foreach (var change in changes)
+                {
+                    switch (change.Reason)
+                    {
+                        case ChangeReason.Add:
+                        case ChangeReason.Update:
+                            _queryItems[change.Key] = change.Current;
+                            break;
+                        case ChangeReason.Remove:
+                            _queryItems.Remove(change.Key);
+                            break;
+                    }
+                }
+            }
+        });
+    }
 
     public IObservable<ResourceChange> ConnectChanges(GroupApiVersionKind kind)
     {
@@ -1392,11 +1422,17 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
 
     public IObservable<int> ConnectCount()
     {
-        return Observable.Defer(() => Items.Connect()
-            .Select(_ => Items.Items.Count)
-            .StartWith(Items.Items.Count)
-            .DistinctUntilChanged());
+        return Items.CountChanged;
     }
+
+    /// <inheritdoc />
+    public IObservable<int> ConnectCount(string? namespaceName)
+        => namespaceName is null
+            ? ConnectCount()
+            : Items.Connect(item => string.Equals(item.Metadata?.NamespaceProperty, namespaceName, StringComparison.Ordinal))
+                .Scan(0, static (count, changes) => count + changes.Adds - changes.Removes)
+                .StartWith(0)
+                .DistinctUntilChanged();
 
     public IReadOnlyList<IKubernetesObject<V1ObjectMeta>> Snapshot()
         => Items.Items.Cast<IKubernetesObject<V1ObjectMeta>>().ToArray();
@@ -1416,24 +1452,27 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
         var reverseComparer = Comparer<IKubernetesObject<V1ObjectMeta>>.Create(
             (left, right) => comparer.Compare(right, left));
         var best = new PriorityQueue<IKubernetesObject<V1ObjectMeta>, IKubernetesObject<V1ObjectMeta>>(reverseComparer);
-        foreach (var item in _queryItems)
+        lock (_queryItemsLock)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var resource = (IKubernetesObject<V1ObjectMeta>)item.Value;
-            if (!predicate(resource))
-                continue;
-
-            if (best.Count < limit)
+            foreach (var item in _queryItems.Values)
             {
-                best.Enqueue(resource, resource);
-                continue;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                var resource = (IKubernetesObject<V1ObjectMeta>)item;
+                if (!predicate(resource))
+                    continue;
 
-            if (best.TryPeek(out _, out var currentWorst)
-                && comparer.Compare(resource, currentWorst) < 0)
-            {
-                best.Dequeue();
-                best.Enqueue(resource, resource);
+                if (best.Count < limit)
+                {
+                    best.Enqueue(resource, resource);
+                    continue;
+                }
+
+                if (best.TryPeek(out _, out var currentWorst)
+                    && comparer.Compare(resource, currentWorst) < 0)
+                {
+                    best.Dequeue();
+                    best.Enqueue(resource, resource);
+                }
             }
         }
 
@@ -1444,8 +1483,9 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
         return results;
     }
 
-    [ObservableProperty]
-    public partial List<IResourceInformer> Informers { get; set; } = [];
+    public ISourceList<IResourceInformer> Informers { get; } = new SourceList<IResourceInformer>();
+
+    IObservableList<IResourceInformer> IResourceContainer.Informers => Informers;
 
     [ObservableProperty]
     public partial List<IResourceInformerRegistration> InformerRegistrations { get; set; } = [];
@@ -1478,31 +1518,17 @@ public partial class ContainerClass<T> : ObservableObject, IClearableResourceCon
 
         InformerRegistrations.Clear();
 
-        foreach (var informer in Informers.OfType<IDisposable>())
+        foreach (var informer in Informers.Items.OfType<IDisposable>())
         {
             informer.Dispose();
         }
 
         Informers.Clear();
         Items.Clear();
-        _queryItems.Clear();
-        _queryIndexSubscription.Dispose();
-        _queryIndexSubscription = SubscribeToQueryIndex();
         Interlocked.Exchange(ref _seedTask, null);
         Initialized = false;
     }
 
-    private IDisposable SubscribeToQueryIndex()
-        => Items.Connect().Subscribe(changes =>
-        {
-            foreach (var change in changes)
-            {
-                if (change.Reason == ChangeReason.Remove)
-                    _queryItems.TryRemove(change.Key, out _);
-                else
-                    _queryItems[change.Key] = change.Current;
-            }
-        });
 }
 
 public sealed class OperationKeyHandler : DelegatingHandler

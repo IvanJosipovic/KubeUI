@@ -406,6 +406,7 @@ packed
 .dotnet
 .testagent
 .netcoredbg-mcp.pid
+.worktrees/
 
 
 # APM dependencies
@@ -413,6 +414,7 @@ apm.lock.yaml
 apm_modules/
 .claude/
 .github/agents/
+.github/copilot/
 .github/lsp.json
 .github/instructions
 .github/mcp.json
