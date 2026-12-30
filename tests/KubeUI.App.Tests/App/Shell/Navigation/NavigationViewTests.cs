@@ -456,8 +456,34 @@ public sealed class NavigationViewTests
 
         await navigation.OpenClusterInformerStatsCommand.ExecuteAsync(clusterNode);
 
-        var id = ClusterInformerStatsViewModel.GetDocumentId(workspace.Runtime.Name);
+        var id = ClusterInformerStatsViewModel.GetDocumentId(workspace);
         navigation.Factory.FindDockableById(id).ShouldBeOfType<ClusterInformerStatsViewModel>();
+    }
+
+    [AvaloniaFact]
+    public async Task informer_statistics_opens_separate_documents_for_same_named_workspaces()
+    {
+        var services = Application.Current.GetTestServices();
+        using var first = await Application.Current.CreateClusterAsync(connect: false);
+        using var second = await Application.Current.CreateClusterAsync(connect: false);
+        second.Runtime.Name = first.Runtime.Name;
+        first.Runtime.KubeConfigPath = "first-config";
+        second.Runtime.KubeConfigPath = "second-config";
+        using var navigation = services.GetRequiredService<NavigationViewModel>();
+        services.GetRequiredService<MainViewModel>().Initialize();
+        using var firstNode = new ClusterNavigationNode(first);
+        using var secondNode = new ClusterNavigationNode(second);
+
+        await navigation.OpenClusterInformerStatsCommand.ExecuteAsync(firstNode);
+        await navigation.OpenClusterInformerStatsCommand.ExecuteAsync(secondNode);
+
+        var documents = navigation.Factory.GetDockable<IDocumentDock>("Documents").ShouldNotBeNull();
+        var statsDocuments = documents.VisibleDockables!.OfType<ClusterInformerStatsViewModel>()
+            .Where(document => ReferenceEquals(document.Cluster, first) || ReferenceEquals(document.Cluster, second))
+            .ToArray();
+        statsDocuments.Length.ShouldBe(2);
+        statsDocuments.ShouldContain(document => ReferenceEquals(document.Cluster, first));
+        statsDocuments.ShouldContain(document => ReferenceEquals(document.Cluster, second));
     }
 
     [AvaloniaFact]

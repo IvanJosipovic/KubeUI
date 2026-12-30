@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Reactive.Linq;
 using DynamicData;
-using DynamicData.Binding;
 using KubernetesClient.Informer.Client;
 using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Kubernetes;
@@ -12,7 +11,7 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
 {
     private readonly IThreadDispatcher _dispatcher;
     private readonly SourceCache<ClusterInformerStatsRow, IResourceInformer> _rows = new(static row => row.Informer);
-    private readonly Dictionary<IResourceContainer, IDisposable> _containerSubscriptions = [];
+    private readonly Dictionary<GroupApiVersionKind, (IResourceContainer Container, IDisposable Subscription)> _containerSubscriptions = [];
     private readonly IDisposable _countSubscription;
     private readonly DynamicTableViewSource<ClusterInformerStatsRow, IResourceInformer> _tableSource;
     private IClusterRuntime? _runtime;
@@ -50,8 +49,8 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
     [ObservableProperty]
     public partial int InformerCount { get; private set; }
 
-    public static string GetDocumentId(string clusterName)
-        => $"{nameof(ClusterInformerStatsViewModel)}-{clusterName}";
+    public static string GetDocumentId(ClusterWorkspace cluster)
+        => $"{nameof(ClusterInformerStatsViewModel)}-{cluster.InstanceId:N}";
 
     public void Initialize(ClusterWorkspace cluster)
     {
@@ -69,7 +68,7 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
         _runtime = cluster.Runtime;
         _runtime.ResourceSeeded += OnResourceSeeded;
         _runtime.ResourceUnseeded += OnResourceUnseeded;
-        Id = GetDocumentId(cluster.Runtime.Name);
+        Id = GetDocumentId(cluster);
         Title = string.Format(
             CultureInfo.CurrentCulture,
             ClustersLanguageManager.Instance.ClusterInformerStatsView_TitleFormat.CurrentValue()!,
@@ -77,7 +76,10 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
 
         foreach (var pair in cluster.Runtime.Objects)
         {
-            AttachContainer(pair.Key, pair.Value);
+            if (cluster.Runtime.Objects.TryGetValue(pair.Key, out var current) && ReferenceEquals(pair.Value, current))
+            {
+                AttachContainer(pair.Key, pair.Value);
+            }
         }
     }
 
@@ -137,35 +139,47 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
     {
         _dispatcher.Invoke(() =>
         {
-            if (runtime.Objects.TryGetValue(kind, out var value))
+            if (ReferenceEquals(runtime, _runtime) && runtime.Objects.TryGetValue(kind, out var value))
             {
                 AttachContainer(kind, value);
             }
         });
     }
 
-    private void OnResourceUnseeded(IClusterRuntime runtime, GroupApiVersionKind kind)
+    private void OnResourceUnseeded(IClusterRuntime runtime, GroupApiVersionKind kind, object container)
     {
         _dispatcher.Invoke(() =>
         {
-            if (runtime.Objects.TryGetValue(kind, out var value)
-                && value is IResourceContainer container)
+            if (ReferenceEquals(runtime, _runtime)
+                && _containerSubscriptions.TryGetValue(kind, out var attached)
+                && ReferenceEquals(attached.Container, container))
             {
-                DetachContainer(container);
+                DetachContainer(kind);
             }
         });
     }
 
     private void AttachContainer(GroupApiVersionKind kind, object value)
     {
-        if (_disposed || value is not IResourceContainer container
-            || _containerSubscriptions.ContainsKey(container))
+        if (_disposed || value is not IResourceContainer container)
         {
             return;
         }
 
+        if (_containerSubscriptions.TryGetValue(kind, out var attached))
+        {
+            if (ReferenceEquals(attached.Container, container))
+            {
+                return;
+            }
+
+            DetachContainer(kind);
+        }
+
         var subscription = container.Informers
-            .ToObservableChangeSet(static informer => informer)
+            .Connect()
+            .ObserveOn(_dispatcher.Scheduler)
+            .AddKey(static informer => informer)
             .Transform(informer => new ClusterInformerStatsRow(
                 informer,
                 kind,
@@ -173,9 +187,8 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
                 container,
                 _dispatcher))
             .OnItemRemoved(static row => row.Release())
-            .ObserveOn(_dispatcher.Scheduler)
             .PopulateInto(_rows);
-        _containerSubscriptions.Add(container, subscription);
+        _containerSubscriptions.Add(kind, (container, subscription));
     }
 
     private string GetNamespaceDisplay(
@@ -195,14 +208,15 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
         return ClustersLanguageManager.Instance.ClusterInformerStatsView_AllNamespaces.CurrentValue()!;
     }
 
-    private void DetachContainer(IResourceContainer container)
+    private void DetachContainer(GroupApiVersionKind kind)
     {
-        if (_containerSubscriptions.Remove(container, out var subscription))
+        if (!_containerSubscriptions.Remove(kind, out var attached))
         {
-            subscription.Dispose();
+            return;
         }
 
-        foreach (var row in _rows.Items.Where(row => ReferenceEquals(row.Container, container)).ToArray())
+        attached.Subscription.Dispose();
+        foreach (var row in _rows.Items.Where(row => ReferenceEquals(row.Container, attached.Container)).ToArray())
         {
             _rows.Remove(row.Informer);
             row.Release();
@@ -211,9 +225,9 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
 
     private void DetachAllContainers()
     {
-        foreach (var container in _containerSubscriptions.Keys.ToArray())
+        foreach (var kind in _containerSubscriptions.Keys.ToArray())
         {
-            DetachContainer(container);
+            DetachContainer(kind);
         }
 
         _rows.Clear();
@@ -239,14 +253,14 @@ internal sealed partial class ClusterInformerStatsRow : ObservableObject
         Container = container;
         Kind = kind;
         Namespace = @namespace;
-        Status = informer.Status;
         _notifier = informer as INotifyPropertyChanged;
         if (_notifier is not null)
         {
             _notifier.PropertyChanged += OnInformerPropertyChanged;
         }
 
-        _countSubscription = container.ConnectCount()
+        _dispatcher.Invoke(() => Status = Informer.Status);
+        _countSubscription = container.ConnectCount(informer.Namespace)
             .ObserveOn(_dispatcher.Scheduler)
             .Subscribe(count =>
             {

@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+using System.Reactive.Linq;
 using DynamicData;
 using DynamicData.Kernel;
 using k8s;
@@ -141,15 +141,16 @@ public sealed class ContainerClassTests
     {
         var informer = new Mock<IResourceInformer>();
         var container = new ContainerClass<V1Pod>();
-        var actions = new List<NotifyCollectionChangedAction>();
-        container.Informers.CollectionChanged += (_, args) => actions.Add(args.Action);
+        var actions = new List<ListChangeReason>();
+        using var subscription = container.Informers.Connect()
+            .Subscribe(changes => actions.AddRange(changes.Select(change => change.Reason)));
 
         container.Informers.Add(informer.Object);
         container.Informers.Remove(informer.Object);
 
         actions.ShouldBe([
-            NotifyCollectionChangedAction.Add,
-            NotifyCollectionChangedAction.Remove
+            ListChangeReason.Add,
+            ListChangeReason.Remove
         ]);
 
         container.Clear();

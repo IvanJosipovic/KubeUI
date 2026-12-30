@@ -180,7 +180,7 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
             return Task.CompletedTask;
         }
 
-        var id = ClusterInformerStatsViewModel.GetDocumentId(clusterNode.Cluster.Runtime.Name);
+        var id = ClusterInformerStatsViewModel.GetDocumentId(clusterNode.Cluster);
         if (Factory.FindDockableById(id) is ClusterInformerStatsViewModel existing)
         {
             Factory.SetActiveDockable(existing);
