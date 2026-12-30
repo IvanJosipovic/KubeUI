@@ -30,9 +30,8 @@ public sealed class SettingsServiceTests
         _ = service.Settings;
 
         settings.PreviewFeatures.DisableJsonSerializationReflection = true;
-        settings.PreviewFeatures.DisableYamlSerializationReflection = true;
 
-        service.SaveCount.ShouldBe(2);
+        service.SaveCount.ShouldBe(1);
     }
 
     [Fact]
@@ -60,7 +59,7 @@ public sealed class SettingsServiceTests
         var replacementSettings = new AppSettings();
 
         service.Settings = replacementSettings;
-        replacementSettings.PreviewFeatures.DisableYamlSerializationReflection = true;
+        replacementSettings.PreviewFeatures.DisableJsonSerializationReflection = true;
         originalSettings.PreviewFeatures.Hubble = true;
 
         service.SaveCount.ShouldBe(2);

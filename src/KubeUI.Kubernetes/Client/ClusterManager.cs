@@ -1,6 +1,5 @@
 using k8s;
 using k8s.KubeConfigModels;
-using KubeUI.Kubernetes.Serialization;
 using Swordfish.NET.Collections;
 
 namespace KubeUI.Kubernetes;
@@ -15,7 +14,6 @@ public sealed class ClusterComparer : IComparer<IClusterRuntime>
 
 public sealed partial class ClusterManager : ObservableObject, IClusterRuntimeCatalog, IDisposable
 {
-    private readonly IKubernetesYamlSerializer _yamlSerializer;
     private readonly ILogger<ClusterManager> _logger;
     private readonly IServiceProvider _serviceProvider;
     private readonly IClusterSettingsStore _settings;
@@ -43,10 +41,8 @@ public sealed partial class ClusterManager : ObservableObject, IClusterRuntimeCa
         IClusterSettingsStore settings,
         IThreadDispatcher dispatcher,
         IKubeConfigPathProvider kubeConfigPathProvider,
-        IKubeConfigDiscovery discovery,
-        IKubernetesYamlSerializer yamlSerializer)
+        IKubeConfigDiscovery discovery)
     {
-        _yamlSerializer = yamlSerializer;
         _logger = logger;
         _serviceProvider = serviceProvider;
         _settings = settings;
@@ -455,7 +451,7 @@ public sealed partial class ClusterManager : ObservableObject, IClusterRuntimeCa
 
         var path = _kubeConfigPathProvider.DefaultPath;
         var existing = File.Exists(path)
-            ? _yamlSerializer.Deserialize<K8SConfiguration>(File.ReadAllText(path))
+            ? KubernetesClientConfiguration.LoadKubeConfig(path)
             : new K8SConfiguration();
 
         K8SConfiguration merged = new()
@@ -479,7 +475,7 @@ public sealed partial class ClusterManager : ObservableObject, IClusterRuntimeCa
             Directory.CreateDirectory(directory);
         }
 
-        var yaml = _yamlSerializer.Serialize(merged);
+        var yaml = KubernetesYaml.Serialize(merged);
         File.WriteAllText(path, yaml);
 
         LoadFromConfigFromPath(path);
@@ -547,7 +543,7 @@ public sealed partial class ClusterManager : ObservableObject, IClusterRuntimeCa
 
             ((List<Context>)config.Contexts).Remove(context);
 
-            var yaml = _yamlSerializer.Serialize(config);
+            var yaml = KubernetesYaml.Serialize(config);
             File.WriteAllText(cluster.KubeConfigPath, yaml);
 
             Clusters.Remove(cluster);

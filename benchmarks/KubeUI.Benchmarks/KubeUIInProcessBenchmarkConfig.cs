@@ -8,6 +8,6 @@ public sealed class KubeUIInProcessBenchmarkConfig : ManualConfig
 {
     public KubeUIInProcessBenchmarkConfig()
     {
-        AddJob(Job.Default.WithToolchain(InProcessNoEmitToolchain.Instance));
+        AddJob(Job.Default.WithToolchain(InProcessNoEmitToolchain.From(new())));
     }
 }

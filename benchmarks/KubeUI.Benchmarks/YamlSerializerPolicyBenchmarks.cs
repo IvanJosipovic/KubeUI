@@ -23,7 +23,7 @@ public class YamlSerializerPolicyBenchmarks : IDisposable
     public int YamlLineCount { get; set; }
 
     [Params(true, false)]
-    public bool YamlAllowReflection { get; set; }
+    public bool JsonAllowReflection { get; set; }
 
     /// <summary>Creates a Pod fixture and serializer using the selected reflection policy.</summary>
     [GlobalSetup]
@@ -31,7 +31,7 @@ public class YamlSerializerPolicyBenchmarks : IDisposable
     {
         _services = new ServiceCollection()
             .AddLogging()
-            .AddKubeUIKubernetesServices(jsonAllowReflection: false, yamlAllowReflection: YamlAllowReflection)
+            .AddKubeUIKubernetesServices(jsonAllowReflection: JsonAllowReflection)
             .BuildServiceProvider();
         _serializer = _services.GetRequiredService<IKubernetesYamlSerializer>();
         var modelCatalog = _services.GetRequiredService<KubernetesModelCatalog>();

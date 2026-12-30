@@ -1,5 +1,6 @@
 using System.Text.Json;
 using KubeUI.Kubernetes.Serialization;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 namespace KubeUI.Features.Helm;
@@ -16,12 +17,13 @@ internal static class HelmValuesYaml
         return serializer.Serialize(values);
     }
 
-    public static IReadOnlyDictionary<string, object?> Parse(string yaml, IKubernetesYamlSerializer serializer)
+    public static JsonElement Parse(string yaml, IKubernetesYamlSerializer serializer)
     {
         ArgumentNullException.ThrowIfNull(yaml);
         if (string.IsNullOrWhiteSpace(yaml))
         {
-            return new Dictionary<string, object?>();
+            using var empty = JsonDocument.Parse("{}");
+            return empty.RootElement.Clone();
         }
 
         // Load the document tree first so duplicate explicit keys are rejected on the raw structure. The
@@ -33,7 +35,12 @@ internal static class HelmValuesYaml
             stream.Load(reader);
         }
 
-        var values = serializer.Deserialize<Dictionary<string, object?>>(yaml);
-        return values ?? throw new InvalidOperationException(HelmLanguageManager.Instance.HelmReleaseEditorView_ValuesMustBeObject.CurrentValue()!);
+        var values = serializer.Deserialize<JsonElement>(yaml);
+        if (values.ValueKind != JsonValueKind.Object)
+        {
+            throw new YamlException(HelmLanguageManager.Instance.HelmReleaseEditorView_ValuesMustBeObject.CurrentValue()!);
+        }
+
+        return values.Clone();
     }
 }

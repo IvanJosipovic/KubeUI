@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Text.Json;
 using Dock.Model.Core;
 using FluentAvalonia.UI.Controls;
 using HanumanInstitute.MvvmDialogs;
@@ -57,7 +58,6 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
         {
             return _validationErrors.Values.ToArray();
         }
-
         return _validationErrors.TryGetValue(propertyName, out var error) ? [error] : Array.Empty<string>();
     }
 
@@ -543,7 +543,7 @@ public sealed partial class HelmReleaseEditorViewModel : ViewModelBase, INotifyD
             && (TimeoutSeconds is null or >= 0)
             && TryParseValues(out _, out _);
 
-    private bool TryParseValues(out IReadOnlyDictionary<string, object?>? values, out string error)
+    private bool TryParseValues(out JsonElement? values, out string error)
     {
         try
         {

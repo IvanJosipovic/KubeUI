@@ -1,5 +1,4 @@
 using k8s;
-using k8s.KubeConfigModels;
 
 namespace KubeUI.Kubernetes;
 
@@ -11,7 +10,6 @@ public sealed class KubeConfigDiscovery : IKubeConfigDiscovery
     private const long MaxKubeConfigSize = 10 * 1024 * 1024;
 
     private readonly ILogger<KubeConfigDiscovery> _logger;
-
     /// <summary>
     /// Initializes a new instance of the <see cref="KubeConfigDiscovery"/> class.
     /// </summary>
@@ -70,7 +68,7 @@ public sealed class KubeConfigDiscovery : IKubeConfigDiscovery
                 return false;
             }
 
-            var config = KubernetesYaml.Deserialize<K8SConfiguration>(File.ReadAllText(path));
+            var config = KubernetesClientConfiguration.LoadKubeConfig(path);
             if (config is null)
             {
                 return false;

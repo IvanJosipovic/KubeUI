@@ -19,7 +19,7 @@ namespace KubeUI.Features.Helm.Tests.Visualization;
 
 public sealed class LiveHelmVisualizationTests : IDisposable
 {
-    private readonly KubernetesYamlSerializer _yamlSerializer = new(allowReflection: true);
+    private readonly KubernetesTestYamlSerializer _yamlSerializer = new(jsonAllowReflection: true);
 
     public void Dispose() => _yamlSerializer.Dispose();
 

@@ -24,7 +24,7 @@ namespace KubeUI.Features.Helm.Tests.Releases;
 
 public sealed class HelmReleasesViewModelTests : IDisposable
 {
-    private readonly KubernetesYamlSerializer _yamlSerializer = new(allowReflection: true);
+    private readonly KubernetesTestYamlSerializer _yamlSerializer = new(jsonAllowReflection: true);
 
     public void Dispose() => _yamlSerializer.Dispose();
 
@@ -113,15 +113,14 @@ public sealed class HelmReleasesViewModelTests : IDisposable
         yaml.YamlDocument.Text.ShouldContain("enabled: true");
         yaml.YamlDocument.Text.ShouldContain("replicas: 2");
         yaml.YamlDocument.Text.TrimStart().ShouldNotStartWith("{");
-        var parsed = KubernetesYaml.Deserialize<Dictionary<string, object>>(yaml.YamlDocument.Text);
-        parsed.ShouldContainKey("server");
-        parsed.ShouldContainKey("unset");
-        parsed["enabled"].ShouldBe(true);
-        parsed["replicas"].ShouldBe(2);
-        parsed["unset"].ShouldBeNull();
-        var server = parsed["server"].ShouldBeOfType<Dictionary<object, object>>();
-        server["name"].ShouldBe("true");
-        server["ports"].ShouldBeOfType<List<object>>().ShouldBe([80, 443]);
+        var parsed = _yamlSerializer.Deserialize<JsonElement>(yaml.YamlDocument.Text);
+        parsed.TryGetProperty("server", out var server).ShouldBeTrue();
+        parsed.TryGetProperty("unset", out var unset).ShouldBeTrue();
+        parsed.GetProperty("enabled").GetBoolean().ShouldBeTrue();
+        parsed.GetProperty("replicas").GetInt32().ShouldBe(2);
+        unset.ValueKind.ShouldBe(JsonValueKind.Null);
+        server.GetProperty("name").GetString().ShouldBe("true");
+        server.GetProperty("ports").EnumerateArray().Select(item => item.GetInt32()).ShouldBe([80, 443]);
         viewModel.Status.ShouldBeEmpty();
 
         var view = new ResourceYamlView { DataContext = yaml };
@@ -146,7 +145,7 @@ public sealed class HelmReleasesViewModelTests : IDisposable
         }
 
         helm.Setup(service => service.GetValuesAsync(It.IsAny<HelmConnection>(), "web", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(JsonSerializer.SerializeToElement(new { replicas = 4 }));
+            .ReturnsAsync(JsonElement.Parse("""{"replicas":4}"""));
         await viewModel.ViewValuesCommand.ExecuteAsync(new HelmRelease("web", "apps", 1, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), "deployed", "web-1.0", ""));
         viewModel.Status.ShouldBeEmpty();
         yaml.YamlDocument.Text.ShouldContain("replicas: 4");
@@ -231,7 +230,7 @@ public sealed class HelmReleasesViewModelTests : IDisposable
         helm.Setup(service => service.ListReleasesAsync(It.IsAny<HelmConnection>(), It.IsAny<bool>(),
             It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         helm.Setup(service => service.GetValuesAsync(It.IsAny<HelmConnection>(), It.IsAny<string>(),
-            It.IsAny<CancellationToken>())).ReturnsAsync(JsonSerializer.SerializeToElement(new Dictionary<string, object?>()));
+            It.IsAny<CancellationToken>())).ReturnsAsync(ParseValues("{}"));
         var preview = new Mock<IHelmReleasePreviewService>();
         using var viewModel = new HelmReleasesViewModel(helm.Object, _yamlSerializer, Mock.Of<IFactory>(), Mock.Of<IDialogService>(), preview.Object,
             () => Application.Current.GetRequiredTestService<ResourceYamlViewModel>(),
@@ -244,7 +243,7 @@ public sealed class HelmReleasesViewModelTests : IDisposable
         helm.Verify(service => service.GetValuesAsync(It.IsAny<HelmConnection>(), It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);
         preview.Verify(service => service.PreviewAsync(It.IsAny<ClusterWorkspace>(), It.IsAny<HelmConnection>(),
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyDictionary<string, object?>>(),
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<JsonElement?>(),
             It.IsAny<CancellationToken>()), Times.Never);
         preview.Verify(service => service.VisualizeRelease(workspace, "cilium", "kube-system"), Times.Once);
     }
@@ -315,7 +314,7 @@ public sealed class HelmReleasesViewModelTests : IDisposable
             .ReturnsAsync(release);
         helmService
             .Setup(service => service.GetValuesAsync(It.IsAny<HelmConnection>(), release.Name, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(JsonSerializer.SerializeToElement(new Dictionary<string, object?>()));
+            .ReturnsAsync(ParseValues("{}"));
         helmService
             .Setup(service => service.HistoryAsync(It.IsAny<HelmConnection>(), release.Name, It.IsAny<CancellationToken>()))
             .ReturnsAsync([release]);
@@ -417,5 +416,11 @@ public sealed class HelmReleasesViewModelTests : IDisposable
         opener.Verify(item => item.OpenReleaseEditor(workspace,
             It.Is<HelmConnection>(connection => connection.KubeConfigPath == workspace.Runtime.KubeConfigPath), release),
             Times.Once);
+    }
+
+    private static JsonElement ParseValues(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
     }
 }

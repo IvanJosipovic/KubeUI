@@ -33,7 +33,6 @@ public sealed class SettingsFeatureProvider : IFeatureProvider
         {
             FeatureFlagKeys.Hubble => Resolve(flagKey, features.Hubble),
             FeatureFlagKeys.DisableJsonSerializationReflection => Resolve(flagKey, features.DisableJsonSerializationReflection),
-            FeatureFlagKeys.DisableYamlSerializationReflection => Resolve(flagKey, features.DisableYamlSerializationReflection),
             _ => new ResolutionDetails<bool>(
                 flagKey,
                 defaultValue,

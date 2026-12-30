@@ -222,8 +222,7 @@ public sealed class SettingsViewModelTests
             PreviewFeatures = new FeatureSettings
             {
                 Hubble = false,
-                DisableJsonSerializationReflection = false,
-                DisableYamlSerializationReflection = true
+                DisableJsonSerializationReflection = false
             }
         };
         var settingsService = new Mock<ISettingsService>();
@@ -246,24 +245,19 @@ public sealed class SettingsViewModelTests
 
         var hubbleRow = FindToggleRow(view, AppLanguageManager.Instance.SettingsView_HubbleFeature_Label.CurrentValue()!);
         var jsonRow = FindToggleRow(view, AppLanguageManager.Instance.SettingsView_DisableJsonSerializationReflection_Label.CurrentValue()!);
-        var yamlRow = FindToggleRow(view, AppLanguageManager.Instance.SettingsView_DisableYamlSerializationReflection_Label.CurrentValue()!);
         var hubble = hubbleRow.Children.OfType<CheckBox>().Single();
         var json = jsonRow.Children.OfType<CheckBox>().Single();
-        var yaml = yamlRow.Children.OfType<CheckBox>().Single();
 
         hubble.IsChecked.ShouldBe(false);
         json.IsChecked.ShouldBe(false);
-        yaml.IsChecked.ShouldBe(true);
 
         hubble.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
 
         settings.PreviewFeatures.Hubble.ShouldBeTrue();
         json.IsChecked = true;
-        yaml.IsChecked = false;
         Dispatcher.UIThread.RunJobs();
         settings.PreviewFeatures.DisableJsonSerializationReflection.ShouldBeTrue();
-        settings.PreviewFeatures.DisableYamlSerializationReflection.ShouldBeFalse();
     }
 
     [AvaloniaFact]

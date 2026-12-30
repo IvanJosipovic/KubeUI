@@ -3,7 +3,7 @@
   <PropertyGroup>
     <DebugType>embedded</DebugType>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- Generated YamlDotNet static context: undocumented members and obsolete Kubernetes model members. First-party CS0618 must stay a warning. -->
+    <!-- Undocumented members and obsolete Kubernetes model members. -->
     <NoWarn>$(NoWarn);CS1591;CS0618</NoWarn>
     <IsTrimmable>true</IsTrimmable>
     <Nullable>enable</Nullable>
@@ -37,7 +37,6 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
     <PackageReference Include="Microsoft.OpenApi" />
     <PackageReference Include="Swordfish.NET.CollectionsV3" />
-    <PackageReference Include="YamlDotNet.System.Text.Json" />
-    <PackageReference Include="Vecc.YamlDotNet.Analyzers.StaticGenerator" PrivateAssets="all" />
+    <PackageReference Include="SVCSystems.Text.Json.Yaml" />
   </ItemGroup>
 </Project>

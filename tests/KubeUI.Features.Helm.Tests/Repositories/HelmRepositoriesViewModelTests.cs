@@ -20,7 +20,7 @@ namespace KubeUI.Features.Helm.Tests.Repositories;
 
 public sealed class HelmRepositoriesViewModelTests : IDisposable
 {
-    private readonly KubernetesYamlSerializer _yamlSerializer = new(allowReflection: true);
+    private readonly KubernetesTestYamlSerializer _yamlSerializer = new(jsonAllowReflection: true);
 
     public void Dispose() => _yamlSerializer.Dispose();
 

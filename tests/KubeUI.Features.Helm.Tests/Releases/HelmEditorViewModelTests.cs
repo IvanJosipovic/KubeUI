@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -24,7 +24,7 @@ namespace KubeUI.Features.Helm.Tests.Releases;
 
 public sealed class HelmEditorViewModelTests : IDisposable
 {
-    private readonly KubernetesYamlSerializer _yamlSerializer = new(allowReflection: true);
+    private readonly KubernetesTestYamlSerializer _yamlSerializer = new(jsonAllowReflection: true);
 
     public void Dispose() => _yamlSerializer.Dispose();
 
@@ -32,7 +32,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
     public async Task Upgrade_editors_for_same_release_name_in_different_namespaces_have_distinct_ids()
     {
         using var workspace = await Application.Current.CreateClusterAsync(connect: false);
-        using var valuesDocument = System.Text.Json.JsonDocument.Parse("{}");
+        using var valuesDocument = JsonDocument.Parse("{}");
         var helm = new Mock<IHelmService>();
         helm.Setup(service => service.ListRepositoriesAsync(It.IsAny<HelmConnection>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
@@ -132,7 +132,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
         var helm = new Mock<IHelmService>(MockBehavior.Strict);
         helm.Setup(service => service.ListRepositoriesAsync(It.IsAny<HelmConnection>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(scenario == "no-repositories" ? [] : [new("other", "https://other.test")]);
-        using var json = System.Text.Json.JsonDocument.Parse("""{"replicas":3,"server":{"enabled":true}}""");
+        using var json = JsonDocument.Parse("""{"replicas":3,"server":{"enabled":true}}""");
         helm.Setup(service => service.GetValuesAsync(
                 It.Is<HelmConnection>(connection => connection.Namespace == "apps"), "web", It.IsAny<CancellationToken>()))
             .ReturnsAsync(json.RootElement.Clone());
@@ -208,7 +208,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
                 preview.SetupSequence(service => service.PreviewVersionAsync(workspace,
                         It.Is<HelmConnection>(connection => connection.Namespace == "apps"),
                         "web", reference, "1.0",
-                        It.Is<IReadOnlyDictionary<string, object?>>(values => Convert.ToInt64(values["replicas"], CultureInfo.InvariantCulture) == 4),
+                        It.Is<JsonElement?>(values => values.HasValue && values.Value.GetProperty("replicas").GetInt32() == 4),
                         It.IsAny<CancellationToken>()))
                     .ThrowsAsync(new InvalidOperationException("Chart reference cannot be resolved"))
                     .Returns(Task.CompletedTask);
@@ -234,7 +234,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
         editor.SaveCommand.CanExecute(null).ShouldBeTrue();
         helm.Verify(service => service.UpgradeAsync(
             It.IsAny<HelmConnection>(), It.IsAny<string>(), It.IsAny<string>(),
-            It.IsAny<IReadOnlyDictionary<string, object?>>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(),
+            It.IsAny<JsonElement?>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(),
             It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>(), It.IsAny<string?>()), Times.Never);
         factory.Verify(service => service.RemoveDockable(editor, false), Times.Never);
     }
@@ -247,7 +247,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
         helm.Setup(service => service.ListRepositoriesAsync(It.IsAny<HelmConnection>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new("first", "https://first.test"), new("second", "https://second.test")]);
         helm.Setup(service => service.GetValuesAsync(It.IsAny<HelmConnection>(), "web", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object?>()));
+            .ReturnsAsync(ParseValues("{}"));
         helm.Setup(service => service.ListChartsAsync(It.IsAny<HelmConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new("first/web", "web", "1.0"), new("second/web", "web", "2.0"),
@@ -546,7 +546,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
         var helm = CreateHelmServiceMock();
         helm.Setup(service => service.ListReleasesAsync(It.IsAny<HelmConnection>(), true,
             It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        using var json = System.Text.Json.JsonDocument.Parse("""{"replicas":3,"server":{"name":"true"},"enabled":true}""");
+        using var json = JsonDocument.Parse("""{"replicas":3,"server":{"name":"true"},"enabled":true}""");
         helm.Setup(service => service.GetValuesAsync(
             It.Is<HelmConnection>(connection => connection.Namespace == "apps"), "web", It.IsAny<CancellationToken>()))
             .ReturnsAsync(json.RootElement.Clone());
@@ -562,7 +562,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
         helm.Setup(service => service.StatusAsync(It.IsAny<HelmConnection>(), "web", It.IsAny<CancellationToken>()))
             .ReturnsAsync(release);
         helm.Setup(service => service.UpgradeAsync(
-                It.IsAny<HelmConnection>(), "web", "bitnami/nginx", It.IsAny<IReadOnlyDictionary<string, object?>>(),
+                It.IsAny<HelmConnection>(), "web", "bitnami/nginx", It.IsAny<JsonElement?>(),
                 It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<TimeSpan?>(),
                 It.IsAny<CancellationToken>(), "2.0.0"))
             .ReturnsAsync(new HelmRelease("web", "apps", 2, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), "deployed", "nginx-2.0.0", "2.0.0", "nginx", "2.0.0"));
@@ -650,13 +650,13 @@ public sealed class HelmEditorViewModelTests : IDisposable
         await editor.PreviewCommand.ExecuteAsync(null);
         preview.Verify(service => service.PreviewVersionAsync(workspace,
             It.Is<HelmConnection>(connection => connection.Namespace == "apps"), "web", "bitnami/nginx", "2.0.0",
-            It.Is<IReadOnlyDictionary<string, object?>>(values => Convert.ToInt64(values["replicas"], CultureInfo.InvariantCulture) == 5),
+            It.Is<JsonElement?>(values => values.HasValue && values.Value.GetProperty("replicas").GetInt32() == 5),
             It.IsAny<CancellationToken>()), Times.Once);
         editor.SaveCommand.CanExecute(null).ShouldBeTrue();
         await editor.SaveCommand.ExecuteAsync(null).WaitAsync(TestContext.Current.CancellationToken);
         helm.Verify(service => service.UpgradeAsync(
             It.Is<HelmConnection>(connection => connection.Namespace == "apps"), "web", "bitnami/nginx",
-            It.Is<IReadOnlyDictionary<string, object?>>(values => Convert.ToInt64(values["replicas"], CultureInfo.InvariantCulture) == 5),
+            It.Is<JsonElement?>(values => values.HasValue && values.Value.GetProperty("replicas").GetInt32() == 5),
             false, false, true, TimeSpan.FromMinutes(5), It.IsAny<CancellationToken>(), "2.0.0"), Times.Once);
         releaseChanges.ShouldBe(1);
     }
@@ -711,7 +711,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
     {
         using var workspace = await Application.Current.CreateClusterAsync(connect: false);
         var helm = CreateHelmServiceMock();
-        var pendingValues = new TaskCompletionSource<System.Text.Json.JsonElement>(
+        var pendingValues = new TaskCompletionSource<JsonElement>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         helm.Setup(service => service.ListRepositoriesAsync(It.IsAny<HelmConnection>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
@@ -729,7 +729,7 @@ public sealed class HelmEditorViewModelTests : IDisposable
         editor.SaveCommand.CanExecute(null).ShouldBeFalse();
         if (valuesSucceed)
         {
-            pendingValues.SetResult(System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object?>()));
+            pendingValues.SetResult(ParseValues("{}"));
         }
         else
         {
@@ -925,12 +925,12 @@ public sealed class HelmEditorViewModelTests : IDisposable
                 "web",
                 "bitnami/nginx",
                 "1.0",
-                It.IsAny<IReadOnlyDictionary<string, object?>>(),
+                It.IsAny<JsonElement?>(),
                 It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         helmService
             .Setup(service => service.InstallAsync(
-                It.IsAny<HelmConnection>(), "web", "bitnami/nginx", It.IsAny<IReadOnlyDictionary<string, object?>>(), true, true,
+                It.IsAny<HelmConnection>(), "web", "bitnami/nginx", It.IsAny<JsonElement?>(), true, true,
                 TimeSpan.FromSeconds(30), It.IsAny<CancellationToken>(), "1.0"))
             .ReturnsAsync(new HelmRelease("web", "apps", 1, new DateTimeOffset(2026, 01, 01, 0, 0, 0, TimeSpan.Zero), "deployed", "nginx-1.0.0", "1.0.0"));
         var factory = new Mock<IFactory>();
@@ -963,13 +963,13 @@ public sealed class HelmEditorViewModelTests : IDisposable
             "web",
             "bitnami/nginx",
             "1.0",
-            It.Is<IReadOnlyDictionary<string, object?>>(values => values.ContainsKey("replicas")),
+            It.Is<JsonElement?>(values => values.HasValue && values.Value.GetProperty("replicas").ValueKind != JsonValueKind.Undefined),
             It.IsAny<CancellationToken>()), Times.Once);
         helmService.Verify(service => service.InstallAsync(
             It.Is<HelmConnection>(connection => connection.Namespace == "apps"),
             "web",
             "bitnami/nginx",
-            It.Is<IReadOnlyDictionary<string, object?>>(values => values.ContainsKey("replicas")),
+            It.Is<JsonElement?>(values => values.HasValue && values.Value.GetProperty("replicas").ValueKind != JsonValueKind.Undefined),
             true,
             true,
             TimeSpan.FromSeconds(30),
@@ -993,4 +993,10 @@ public sealed class HelmEditorViewModelTests : IDisposable
 
     private static string GetFieldError(HelmReleaseEditorViewModel editor, string propertyName)
         => editor.GetErrors(propertyName).Cast<string>().SingleOrDefault() ?? string.Empty;
+
+    private static JsonElement ParseValues(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
 }

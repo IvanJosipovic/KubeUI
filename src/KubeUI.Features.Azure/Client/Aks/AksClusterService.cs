@@ -5,8 +5,8 @@ using Azure.Identity;
 using Azure.ResourceManager;
 using Azure.ResourceManager.ContainerService;
 using Azure.ResourceManager.ContainerService.Models;
+using k8s;
 using k8s.KubeConfigModels;
-using KubeUI.Kubernetes.Serialization;
 
 namespace KubeUI.Features.Azure;
 
@@ -17,19 +17,16 @@ public sealed class AksClusterService : IAksClusterService
 {
     private const string AzureManagementScope = "https://management.azure.com/.default";
     private readonly AzureCliCredential _azureCliCredential;
-    private readonly IKubernetesYamlSerializer _yamlSerializer;
 
     /// <summary>Creates the AKS integration service using Azure CLI credentials.</summary>
-    /// <param name="yamlSerializer">Serializer used to parse kubeconfig responses.</param>
-    public AksClusterService(IKubernetesYamlSerializer yamlSerializer)
-        : this(new AzureCliCredential(), yamlSerializer)
+    public AksClusterService()
+        : this(new AzureCliCredential())
     {
     }
 
-    private AksClusterService(AzureCliCredential azureCliCredential, IKubernetesYamlSerializer yamlSerializer)
+    private AksClusterService(AzureCliCredential azureCliCredential)
     {
         _azureCliCredential = azureCliCredential;
-        _yamlSerializer = yamlSerializer;
     }
 
     /// <inheritdoc />
@@ -129,7 +126,7 @@ public sealed class AksClusterService : IAksClusterService
             var decodedConfig = Encoding.UTF8.GetString(firstKubeConfig.Value);
             var kubeConfig = DeserializeKubeConfig(
                 decodedConfig,
-                text => _yamlSerializer.Deserialize<K8SConfiguration>(text));
+                text => KubernetesYaml.Deserialize<K8SConfiguration>(text));
             kubeConfig.FileName = string.Empty;
             NormalizeKubeConfigNames(kubeConfig, cluster.Name);
 

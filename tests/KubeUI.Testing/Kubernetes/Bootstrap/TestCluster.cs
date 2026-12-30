@@ -192,8 +192,8 @@ public sealed class TestCluster : IDisposable, IAsyncDisposable
 
     private K8SConfiguration CloneKubeConfig(string name)
     {
-        var serializer = _services.GetRequiredService<IKubernetesYamlSerializer>();
-        var kubeConfig = serializer.Deserialize<K8SConfiguration>(serializer.Serialize(KubeConfig))
+        var kubeConfig = KubernetesYaml.Deserialize<K8SConfiguration>(
+                KubernetesYaml.Serialize(KubeConfig))
             ?? throw new InvalidOperationException("Unable to clone the kubeconfig.");
         var currentContext = kubeConfig.CurrentContext
             ?? throw new InvalidOperationException("The kubeconfig has no current context.");

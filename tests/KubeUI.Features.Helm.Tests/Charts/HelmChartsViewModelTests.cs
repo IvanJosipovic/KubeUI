@@ -24,7 +24,7 @@ namespace KubeUI.Features.Helm.Tests.Charts;
 
 public sealed class HelmChartsViewModelTests : IDisposable
 {
-    private readonly KubernetesYamlSerializer _yamlSerializer = new(allowReflection: true);
+    private readonly KubernetesTestYamlSerializer _yamlSerializer = new(jsonAllowReflection: true);
 
     public void Dispose() => _yamlSerializer.Dispose();
 

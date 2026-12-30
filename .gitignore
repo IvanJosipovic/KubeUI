@@ -418,9 +418,11 @@ apm_modules/
 .github/lsp.json
 .github/instructions
 .github/mcp.json
+.github/copilot/
 .agents/
 .opencode/
 .cursor/
+.worktrees/
 .codex/
 .gemini/
 .mcp.json

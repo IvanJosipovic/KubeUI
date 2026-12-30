@@ -10,7 +10,6 @@ internal sealed class TestFeatureClient : IFeatureClient
     {
         _values[FeatureFlagKeys.Hubble] = hubble;
         _values[FeatureFlagKeys.DisableJsonSerializationReflection] = false;
-        _values[FeatureFlagKeys.DisableYamlSerializationReflection] = false;
     }
 
     public void Set(string flagKey, bool value)

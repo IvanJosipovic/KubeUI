@@ -9,7 +9,7 @@ public sealed class YamlViewerResourceRefreshBenchmarkConfig : ManualConfig
     public YamlViewerResourceRefreshBenchmarkConfig()
     {
         AddJob(Job.Default
-            .WithToolchain(InProcessNoEmitToolchain.Instance)
+            .WithToolchain(InProcessNoEmitToolchain.From(new()))
             .WithWarmupCount(6)
             .WithIterationCount(15));
     }

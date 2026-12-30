@@ -189,7 +189,7 @@ public sealed partial class DeploymentRolloutHistoryViewModel : ViewModelBase, I
             }
 
             var templateJson = _jsonSerializer.Serialize(source.Spec.Template);
-            var revisionJson = JsonSerializer.Serialize(deployment.Metadata.ResourceVersion);
+            var revisionJson = _jsonSerializer.Serialize(deployment.Metadata.ResourceVersion);
             var patchJson = "[{\"op\":\"test\",\"path\":\"/metadata/resourceVersion\",\"value\":" + revisionJson
                 + "},{\"op\":\"replace\",\"path\":\"/spec/template\",\"value\":" + templateJson + "}]";
             await Cluster.Runtime.Client.AppsV1.PatchNamespacedDeploymentAsync(

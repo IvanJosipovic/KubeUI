@@ -36,7 +36,7 @@ public sealed class AksClusterServiceTests
     [Fact]
     public async Task GetClustersAsync_returns_faulted_task_for_invalid_subscription_id()
     {
-        AksClusterService service = new(null!);
+        AksClusterService service = new();
 
         var operation = service.GetClustersAsync(" ", TestContext.Current.CancellationToken);
 

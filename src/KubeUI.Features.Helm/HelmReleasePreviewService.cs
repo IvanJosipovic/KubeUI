@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using k8s;
 using k8s.Models;
 using KubernetesClient.Informer.Client;
@@ -36,7 +37,7 @@ public sealed class HelmReleasePreviewService : IHelmReleasePreviewService
 
     /// <inheritdoc />
     public async Task PreviewVersionAsync(ClusterWorkspace cluster, HelmConnection connection, string releaseName,
-        string chart, string version, IReadOnlyDictionary<string, object?>? values = null,
+        string chart, string version, JsonElement? values = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cluster);
@@ -67,7 +68,7 @@ public sealed class HelmReleasePreviewService : IHelmReleasePreviewService
         HelmConnection connection,
         string releaseName,
         string chart,
-        IReadOnlyDictionary<string, object?>? values = null,
+        JsonElement? values = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(cluster);
