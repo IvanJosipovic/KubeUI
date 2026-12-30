@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using DynamicData;
 using KubernetesClient.Informer.Client;
@@ -151,9 +152,11 @@ public sealed partial class ClusterInformerStatsViewModel : ViewModelBase, IInit
 
     private void OnResourceContainerAdded(IClusterRuntime runtime, GroupApiVersionKind kind, object container)
     {
-        _dispatcher.Invoke(() =>
+        _ = _dispatcher.Scheduler.Schedule(() =>
         {
-            if (ReferenceEquals(runtime, _runtime))
+            if (ReferenceEquals(runtime, _runtime)
+                && runtime.Objects.TryGetValue(kind, out var current)
+                && ReferenceEquals(current, container))
             {
                 AttachContainer(kind, container);
             }

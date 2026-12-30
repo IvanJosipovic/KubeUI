@@ -118,6 +118,49 @@ public sealed class ClusterInformerStatsViewTests
     }
 
     [AvaloniaFact]
+    public async Task stale_resource_container_added_notification_does_not_replace_current_container()
+    {
+        using var workspace = await Application.Current.CreateClusterAsync(connect: false);
+        var originalRuntime = workspace.Runtime;
+        var kind = GroupApiVersionKind.From<V1Pod>();
+        var stale = new ContainerClass<V1Pod>();
+        var current = new ContainerClass<V1Pod>();
+        stale.Informers.Add(new Mock<IResourceInformer>().Object);
+        current.Informers.Add(new Mock<IResourceInformer>().Object);
+        var objects = new Dictionary<GroupApiVersionKind, object> { [kind] = stale };
+        var runtime = new Mock<IClusterRuntime>();
+        runtime.SetupGet(value => value.Objects).Returns(objects);
+        runtime.SetupGet(value => value.Name).Returns("test");
+        workspace.Runtime = runtime.Object;
+        try
+        {
+            using var viewModel = Application.Current.GetTestServices().GetRequiredService<ClusterInformerStatsViewModel>();
+            viewModel.Initialize(workspace);
+            Dispatcher.UIThread.RunJobs();
+            viewModel.InformerCount.ShouldBe(1);
+
+            objects[kind] = current;
+            runtime.Raise(value => value.ResourceContainerAdded += null, runtime.Object, kind, current);
+            Dispatcher.UIThread.RunJobs();
+            viewModel.InformerCount.ShouldBe(1);
+
+            runtime.Raise(value => value.ResourceContainerAdded += null, runtime.Object, kind, stale);
+            Dispatcher.UIThread.RunJobs();
+            viewModel.InformerCount.ShouldBe(1);
+
+            stale.Informers.Clear();
+            Dispatcher.UIThread.RunJobs();
+            viewModel.InformerCount.ShouldBe(1);
+        }
+        finally
+        {
+            workspace.Runtime = originalRuntime;
+            stale.Clear();
+            current.Clear();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task late_unseed_notification_does_not_detach_replacement_container()
     {
         using var workspace = await Application.Current.CreateClusterAsync(connect: false);
