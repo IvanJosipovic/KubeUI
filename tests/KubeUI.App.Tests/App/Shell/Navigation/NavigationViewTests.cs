@@ -16,6 +16,7 @@ using KubernetesClient.Informer.Client;
 using KubeUI.App.Shell.Documents.About;
 using KubeUI.App.Shell.Main;
 using KubeUI.App.Shell.Navigation;
+using KubeUI.Features.Clusters.InformerStats;
 using KubeUI.Features.Resources.List;
 using Shouldly;
 
@@ -417,8 +418,10 @@ public sealed class NavigationViewTests
             .Select(menuItem => menuItem.Header?.ToString())
             .ShouldBe([
                 AppLanguageManager.Instance.NavigationView_ContextMenu_Connect.CurrentValue()!,
-                AppLanguageManager.Instance.NavigationView_ContextMenu_Settings.CurrentValue()!
+                AppLanguageManager.Instance.NavigationView_ContextMenu_Settings.CurrentValue()!,
+                AppLanguageManager.Instance.NavigationView_ContextMenu_InformerStats.CurrentValue()!
             ]);
+        TestScreenshot.CaptureIfEnabled(window, "InformerStats_After_ClusterContextMenu");
         tree.SelectedItem.ShouldBeNull();
 
         clusterMenu.Close();
@@ -439,6 +442,48 @@ public sealed class NavigationViewTests
         tree.SelectedItem.ShouldBeNull();
         window.Content = null;
         podsMenu.IsOpen.ShouldBeFalse();
+    }
+
+    [AvaloniaFact]
+    public async Task cluster_context_menu_opens_the_informer_statistics_document()
+    {
+        var services = Application.Current.GetTestServices();
+        var workspace = services.GetRequiredService<ClusterWorkspaceCatalog>().Clusters.Single();
+        using var navigation = services.GetRequiredService<NavigationViewModel>();
+        var main = services.GetRequiredService<MainViewModel>();
+        main.Initialize();
+        var clusterNode = navigation.Clusters.Single(node => node.Cluster == workspace);
+
+        await navigation.OpenClusterInformerStatsCommand.ExecuteAsync(clusterNode);
+
+        var id = ClusterInformerStatsViewModel.GetDocumentId(workspace);
+        navigation.Factory.FindDockableById(id).ShouldBeOfType<ClusterInformerStatsViewModel>();
+    }
+
+    [AvaloniaFact]
+    public async Task informer_statistics_opens_separate_documents_for_same_named_workspaces()
+    {
+        var services = Application.Current.GetTestServices();
+        using var first = await Application.Current.CreateClusterAsync(connect: false);
+        using var second = await Application.Current.CreateClusterAsync(connect: false);
+        second.Runtime.Name = first.Runtime.Name;
+        first.Runtime.KubeConfigPath = "first-config";
+        second.Runtime.KubeConfigPath = "second-config";
+        using var navigation = services.GetRequiredService<NavigationViewModel>();
+        services.GetRequiredService<MainViewModel>().Initialize();
+        using var firstNode = new ClusterNavigationNode(first);
+        using var secondNode = new ClusterNavigationNode(second);
+
+        await navigation.OpenClusterInformerStatsCommand.ExecuteAsync(firstNode);
+        await navigation.OpenClusterInformerStatsCommand.ExecuteAsync(secondNode);
+
+        var documents = navigation.Factory.GetDockable<IDocumentDock>("Documents").ShouldNotBeNull();
+        var statsDocuments = documents.VisibleDockables!.OfType<ClusterInformerStatsViewModel>()
+            .Where(document => ReferenceEquals(document.Cluster, first) || ReferenceEquals(document.Cluster, second))
+            .ToArray();
+        statsDocuments.Length.ShouldBe(2);
+        statsDocuments.ShouldContain(document => ReferenceEquals(document.Cluster, first));
+        statsDocuments.ShouldContain(document => ReferenceEquals(document.Cluster, second));
     }
 
     [AvaloniaFact]

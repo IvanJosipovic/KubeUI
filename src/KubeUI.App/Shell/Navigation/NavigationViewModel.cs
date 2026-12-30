@@ -12,6 +12,7 @@ using KubeUI.App.Infrastructure.Platform;
 using KubeUI.App.Infrastructure.Presentation;
 using KubeUI.Features.Clusters.Assets;
 using KubeUI.Features.Clusters.Error;
+using KubeUI.Features.Clusters.InformerStats;
 using KubeUI.Features.Clusters.Settings;
 using KubeUI.Features.Clusters.Workspace;
 using KubeUI.Features.Resources;
@@ -81,6 +82,7 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
             Reconcile,
             ToggleClusterConnectionCommand,
             OpenClusterSettingsCommand,
+            OpenClusterInformerStatsCommand,
             _serviceProvider.GetRequiredService<ILogger<NavigationClusterCatalogSynchronizer>>());
         _clusterNavigation.Reload();
     }
@@ -168,6 +170,27 @@ public sealed partial class NavigationViewModel : ViewModelBase, IDisposable
         return _selection.SelectAsync(CreateNavigationLink(
             clusterNode.Cluster,
             NavigationTargets.ClusterSettings));
+    }
+
+    [RelayCommand]
+    private Task OpenClusterInformerStatsAsync(ClusterNavigationNode? clusterNode)
+    {
+        if (clusterNode == null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var id = ClusterInformerStatsViewModel.GetDocumentId(clusterNode.Cluster);
+        if (Factory.FindDockableById(id) is ClusterInformerStatsViewModel existing)
+        {
+            Factory.SetActiveDockable(existing);
+            return Task.CompletedTask;
+        }
+
+        var viewModel = _serviceProvider.GetRequiredService<ClusterInformerStatsViewModel>();
+        viewModel.Initialize(clusterNode.Cluster);
+        Factory.AddToDocuments(viewModel);
+        return Task.CompletedTask;
     }
 
     private static NavigationLink CreateNavigationLink(ClusterWorkspace cluster, string id)

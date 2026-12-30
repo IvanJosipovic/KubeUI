@@ -81,6 +81,8 @@ public sealed partial class ClusterWorkspace : ObservableObject, IDisposable
     [ObservableProperty]
     public partial IClusterRuntime Runtime { get; set; }
 
+    internal Guid InstanceId { get; } = Guid.NewGuid();
+
     public string Title => DisplayName;
 
     /// <summary>
